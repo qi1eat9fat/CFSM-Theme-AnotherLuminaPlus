@@ -323,11 +323,6 @@ function pickManagedThemeSettings(settings: ResolvedThemeSettings) {
     showHomeOverview: settings.showHomeOverview,
     showEarthGlobe: settings.showEarthGlobe,
     showAssetOverview: settings.showAssetOverview,
-    showConnectionsOverview: settings.showConnectionsOverview,
-    showCpuOverview: settings.showCpuOverview,
-    showRamOverview: settings.showRamOverview,
-    showDiskOverview: settings.showDiskOverview,
-    showUptimeOverview: settings.showUptimeOverview,
     showGroupTabs: settings.showGroupTabs,
     showRegionBar: settings.showRegionBar,
     showCardGroup: settings.showCardGroup,
@@ -407,20 +402,6 @@ function draftFromSettings(settings: ResolvedThemeSettings): ThemeDraft {
 type BooleanDraftKey = {
   [K in keyof ThemeDraft]: ThemeDraft[K] extends boolean ? K : never;
 }[keyof ThemeDraft];
-
-/** 「首页 → 总览」里各张指标卡的开关，顺序与首页总览里的卡片一致。 */
-const OVERVIEW_CARD_TOGGLES: { field: BooleanDraftKey; title: string; desc: string }[] = [
-  { field: "showConnectionsOverview", title: "活跃连接", desc: "全站 TCP / UDP 连接数。" },
-  { field: "showCpuOverview", title: "平均 CPU", desc: "在线服务器的平均 CPU 使用率。" },
-  { field: "showRamOverview", title: "内存用量", desc: "所有服务器已用内存与总量。" },
-  { field: "showDiskOverview", title: "硬盘用量", desc: "所有服务器已用硬盘与总量。" },
-  { field: "showUptimeOverview", title: "最近重启", desc: "最近一次重启的服务器与距今时长。" },
-  {
-    field: "showAssetOverview",
-    title: "资产总值卡",
-    desc: "总览里写着资产总值的那张卡。不想展示开销就关掉，其余指标卡不受影响。",
-  },
-];
 
 const ToggleRow = memo(function ToggleRow({
   field,
@@ -1431,7 +1412,7 @@ export function ThemeManage() {
                 aside={<Layers size={16} />}
               >
                 <div className="flex flex-col gap-4">
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid gap-3 md:grid-cols-3">
                     <ToggleRow
                       field="showHomeOverview"
                       title={t("监控总览")}
@@ -1440,33 +1421,21 @@ export function ThemeManage() {
                       onPatch={patch}
                     />
                     <ToggleRow
+                      field="showAssetOverview"
+                      title={t("资产总值")}
+                      desc={t("展示服务器资产总值与临期提醒入口。")}
+                      checked={draft.showAssetOverview}
+                      onPatch={patch}
+                      disabled={!draft.showHomeOverview}
+                    />
+                    <ToggleRow
                       field="showEarthGlobe"
                       title={t("点阵地球")}
-                      desc={t("在首页监控总览旁展示 3D 点阵地球与节点地区标点。")}
+                      desc={t("在首页监控总览最右侧展示 3D 点阵地球与地区实时网速。")}
                       checked={draft.showEarthGlobe}
                       onPatch={patch}
                       disabled={!draft.showHomeOverview}
                     />
-                  </div>
-                  <div>
-                    <span className="setting-subhead-title block">{t("指标卡")}</span>
-                    <span className="setting-hint mt-1 mb-2 block">
-                      {t("选择总览里显示哪几张指标卡；关掉的不显示，其余卡片自动重新排版。")}
-                    </span>
-                    {/* 与首页总览里卡片的顺序一致 */}
-                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                      {OVERVIEW_CARD_TOGGLES.map(({ field, title, desc }) => (
-                        <ToggleRow
-                          key={field}
-                          field={field}
-                          title={t(title)}
-                          desc={t(desc)}
-                          checked={draft[field]}
-                          onPatch={patch}
-                          disabled={!draft.showHomeOverview}
-                        />
-                      ))}
-                    </div>
                   </div>
                 </div>
               </InstancePanel>

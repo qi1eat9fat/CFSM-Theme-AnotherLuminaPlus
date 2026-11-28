@@ -1,17 +1,41 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import createGlobe, { type COBEOptions, type Globe, type Marker } from "cobe";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { clsx } from "clsx";
 import { Flag } from "@/components/ui/Flag";
 import { usePreferences } from "@/hooks/usePreferences";
-import { buildRegionGlobeClusters, type GlobeRegionCluster } from "@/utils/geo";
+import { formatByteRate } from "@/utils/format";
+import { getCoordByCountryCode, getCountryCodeFromRegion } from "@/utils/geo";
 import { t } from "@/i18n";
+
+export interface GlobeNodeSample {
+  region: string;
+  online: boolean | null;
+  netUp: number;
+  netDown: number;
+}
+
+interface GlobeRegionCluster {
+  code: string;
+  coord: [number, number];
+  servers: number;
+  onlineServers: number;
+}
+
+interface RegionRate {
+  up: number;
+  down: number;
+}
 
 const INITIAL_THETA = 0.22;
 const MIN_THETA = -0.65;
 const MAX_THETA = 0.65;
-const CHINA_COORD: readonly [number, number] = [35.8617, 104.1954];
+const CHINA_COORD: readonly [number, number] = getCoordByCountryCode("CN") ?? [35.8617, 104.1954];
 const DEFAULT_PHI = normalizePhi(-Math.PI / 2 - (CHINA_COORD[1] * Math.PI) / 180);
-const AUTO_ROTATE_SPEED = 0.001;
+const GLOBE_RADIUS = 0.8;
+const GLOBE_SCALE = 1;
+const MARKER_ELEVATION = 0;
+const AUTO_ROTATE_SPEED = 0.002;
 const ORIENTATION_IDLE_EPSILON = 1e-5;
 
 function normalizePhi(value: number): number {
@@ -26,7 +50,7 @@ function clampTheta(value: number): number {
   return Math.min(Math.max(value, MIN_THETA), MAX_THETA);
 }
 
-function getDevicePixelRatio(): number {
+function getCappedDpr(): number {
   if (typeof window === "undefined") return 1;
   return Math.min(window.devicePixelRatio || 1, 2);
 }
@@ -52,66 +76,49 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function projectClusterStyle(
-  coord: readonly [number, number],
-  width: number,
-  height: number,
-  phi: number,
-  theta: number,
-): { transform: string; opacity: string } {
-  const [lat, lng] = coord;
-  const lambda = (lng * Math.PI) / 180;
-  const beta = (lat * Math.PI) / 180;
-  const radius = Math.min(width || 280, height || 280) * 0.5;
-  const center = radius;
-  const rotated = lambda + phi + Math.PI / 2;
-  const x = Math.cos(beta) * Math.sin(rotated);
-  const y =
-    Math.sin(beta) * Math.cos(theta) -
-    Math.cos(beta) * Math.cos(rotated) * Math.sin(theta);
-  const z =
-    Math.sin(beta) * Math.sin(theta) +
-    Math.cos(beta) * Math.cos(rotated) * Math.cos(theta);
-  const visible = z > -0.08;
-  const nextX = (center + x * radius * 0.84).toFixed(1);
-  const nextY = (center - y * radius * 0.84).toFixed(1);
-  const scale = visible ? 1 : 0.72;
-
-  return {
-    transform: `translate3d(${nextX}px, ${nextY}px, 0) translate(-50%, -50%) scale(${scale})`,
-    opacity: visible ? "1" : "0",
-  };
+function coordToGlobePoint([lat, lon]: readonly [number, number]): [number, number, number] {
+  const latRad = (lat * Math.PI) / 180;
+  const lonRad = (lon * Math.PI) / 180 - Math.PI;
+  const cosLat = Math.cos(latRad);
+  return [-cosLat * Math.cos(lonRad), Math.sin(latRad), cosLat * Math.sin(lonRad)];
 }
 
-function getGlobePalette(isDark: boolean) {
+function getEmeraldPalette(isDark: boolean) {
   if (isDark) {
     return {
       dark: 1,
-      mapBrightness: 8,
-      baseColor: [0.95, 0.95, 0.98] as [number, number, number],
-      markerColor: [0.18, 0.78, 1.0] as [number, number, number],
-      glowColor: [0.78, 0.9, 1.0] as [number, number, number],
+      mapBrightness: 4,
+      baseColor: [0.32, 0.33, 0.4] as [number, number, number],
+      markerColor: [0.4, 0.7, 1.0] as [number, number, number],
+      glowColor: [0.2, 0.25, 0.45] as [number, number, number],
     };
   }
   return {
     dark: 0,
-    mapBrightness: 10,
-    baseColor: [0.98, 0.98, 0.99] as [number, number, number],
-    markerColor: [0.05, 0.35, 0.9] as [number, number, number],
-    glowColor: [0.8, 0.9, 1.0] as [number, number, number],
+    mapBrightness: 6,
+    baseColor: [1, 1, 1] as [number, number, number],
+    markerColor: [0.21, 0.51, 0.93] as [number, number, number],
+    glowColor: [1, 1, 1] as [number, number, number],
   };
 }
 
+function formatRegionRate(bytesPerSec: number): string {
+  const { value, unit } = formatByteRate(bytesPerSec);
+  return `${value} ${unit}`;
+}
+
 /**
- * 3D 点阵地球（移植自 komari-theme-Glassmorphism 的 NodeEarthCobeGlobe）：
- * 基于 cobe WebGL 点阵渲染，支持自动旋转、鼠标/触屏拖拽与节点地区国旗标点。
+ * 3D 点阵地球（1:1 照搬 cf-server-monitor-theme-emerald 的 NodeEarthGlobe）：
+ * - cobe 锐利点阵（mapSamples: 10000、diffuse: 1.2、无模糊滤镜、0.002 转速）
+ * - 精确球面投影 + 背面平滑虚化淡出（opacity + blur(20px)）
+ * - 地区国旗 + 汇总实时 ↑/↓ 网速浮标 + 左上角在线/离线脉冲角标
  */
 export const DotMatrixGlobe = memo(function DotMatrixGlobe({
-  regions,
+  nodes,
   className,
   onUnavailable,
 }: {
-  regions: readonly (string | null | undefined)[];
+  nodes: readonly GlobeNodeSample[];
   className?: string;
   onUnavailable?: () => void;
 }) {
@@ -122,9 +129,9 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const globeRef = useRef<Globe | null>(null);
-  const labelElementsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const overlayElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const clustersRef = useRef<GlobeRegionCluster[]>([]);
-  const sizeRef = useRef<{ width: number; height: number }>({ width: 280, height: 280 });
+  const sizeRef = useRef<{ width: number; height: number }>({ width: 320, height: 320 });
   const orientationRef = useRef({
     phi: DEFAULT_PHI,
     targetPhi: DEFAULT_PHI,
@@ -141,20 +148,67 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
   const onUnavailableRef = useRef(onUnavailable);
   onUnavailableRef.current = onUnavailable;
 
-  const regionSignature = useMemo(() => regions.map((r) => r ?? "").join("|"), [regions]);
-  const clusters = useMemo(
-    () => buildRegionGlobeClusters(regions),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 节点地区串不变时保持引用稳定
-    [regionSignature],
+  // 节点按地区聚合（结构仅随地区和在线数变化，不随每秒网速变化）
+  const regionTopologyKey = useMemo(
+    () =>
+      nodes
+        .map((node) => `${node.region}:${node.online === true ? 1 : 0}`)
+        .join("|"),
+    [nodes],
   );
+
+  const clusters = useMemo<GlobeRegionCluster[]>(() => {
+    const map = new Map<string, GlobeRegionCluster>();
+    for (const node of nodes) {
+      const code = getCountryCodeFromRegion(node.region);
+      if (!code) continue;
+      const coord = getCoordByCountryCode(code);
+      if (!coord) continue;
+      let entry = map.get(code);
+      if (!entry) {
+        entry = { code, coord, servers: 0, onlineServers: 0 };
+        map.set(code, entry);
+      }
+      entry.servers += 1;
+      if (node.online === true) entry.onlineServers += 1;
+    }
+    return Array.from(map.values()).sort(
+      (left, right) => right.servers - left.servers || left.code.localeCompare(right.code),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 地区拓扑未变时保持 clusters 引用稳定，避免无谓更新 cobe markers
+  }, [regionTopologyKey]);
   clustersRef.current = clusters;
+
+  // 每个地区的在线实时上下行速率汇总
+  const regionRates = useMemo(() => {
+    const map = new Map<string, RegionRate>();
+    for (const node of nodes) {
+      if (node.online !== true) continue;
+      const code = getCountryCodeFromRegion(node.region);
+      if (!code) continue;
+      let entry = map.get(code);
+      if (!entry) {
+        entry = { up: 0, down: 0 };
+        map.set(code, entry);
+      }
+      entry.up += node.netUp || 0;
+      entry.down += node.netDown || 0;
+    }
+    return map;
+  }, [nodes]);
+
+  const totalServers = nodes.length;
+  const onlineServers = useMemo(
+    () => nodes.reduce((sum, node) => sum + (node.online === true ? 1 : 0), 0),
+    [nodes],
+  );
+  const offlineServers = totalServers - onlineServers;
 
   const markers = useMemo<Marker[]>(
     () =>
       clusters.map((cluster) => ({
-        id: `region-${cluster.code.toLowerCase()}`,
         location: cluster.coord,
-        size: 0,
+        size: 0, // 不渲染圆点，由浮标卡片定位展示
       })),
     [clusters],
   );
@@ -170,30 +224,59 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
     if (unavailable) onUnavailableRef.current?.();
   }, [unavailable]);
 
-  const applyLabelStyles = useCallback(() => {
-    const { width, height } = sizeRef.current;
-    const { phi, theta } = orientationRef.current;
-    for (const cluster of clustersRef.current) {
-      const element = labelElementsRef.current.get(cluster.code);
-      if (!element) continue;
-      const style = projectClusterStyle(cluster.coord, width, height, phi, theta);
-      element.style.transform = style.transform;
-      if (element.style.opacity !== style.opacity) {
-        element.style.opacity = style.opacity;
-      }
-    }
-  }, []);
-
   const readSize = useCallback(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
-    const width = container?.clientWidth || canvas?.clientWidth || 280;
+    const width = container?.clientWidth || canvas?.clientWidth || 320;
     const height = container?.clientHeight || canvas?.clientHeight || width;
     sizeRef.current = { width, height };
     return sizeRef.current;
   }, []);
 
-  // 主生命周期：创建 cobe 实例、监听尺寸/可见性并驱动动画帧（深浅色切换时重建）
+  const syncClusterOverlayPosition = useCallback(
+    (cluster: GlobeRegionCluster, el: HTMLDivElement) => {
+      const { width, height } = sizeRef.current;
+      if (width <= 0 || height <= 0) {
+        el.style.opacity = "0";
+        el.style.filter = "blur(20px)";
+        return;
+      }
+
+      const { phi, theta } = orientationRef.current;
+      const aspect = width / height;
+      const cosTheta = Math.cos(theta);
+      const sinTheta = Math.sin(theta);
+      const cosPhi = Math.cos(phi);
+      const sinPhi = Math.sin(phi);
+      const markerRadius = GLOBE_RADIUS + MARKER_ELEVATION;
+      const visibleThreshold = GLOBE_RADIUS * GLOBE_RADIUS;
+      const [baseX, baseY, baseZ] = coordToGlobePoint(cluster.coord);
+      const x = baseX * markerRadius;
+      const y = baseY * markerRadius;
+      const z = baseZ * markerRadius;
+      const screenX = cosPhi * x + sinPhi * z;
+      const screenY = sinPhi * sinTheta * x + cosTheta * y - cosPhi * sinTheta * z;
+      const visible =
+        -sinPhi * cosTheta * x + sinTheta * y + cosPhi * cosTheta * z >= 0 ||
+        screenX * screenX + screenY * screenY >= visibleThreshold;
+      const xPx = ((screenX / aspect) * GLOBE_SCALE + 1) * (width / 2);
+      const yPx = (-screenY * GLOBE_SCALE + 1) * (height / 2);
+
+      el.style.transform = `translate3d(${xPx}px, ${yPx}px, 0)`;
+      el.style.opacity = visible ? "1" : "0";
+      el.style.filter = visible ? "blur(0px)" : "blur(20px)";
+    },
+    [],
+  );
+
+  const syncClusterOverlayPositions = useCallback(() => {
+    for (const cluster of clustersRef.current) {
+      const el = overlayElsRef.current.get(cluster.code);
+      if (!el) continue;
+      syncClusterOverlayPosition(cluster, el);
+    }
+  }, [syncClusterOverlayPosition]);
+
   useEffect(() => {
     if (unavailable) return;
     const canvas = canvasRef.current;
@@ -201,22 +284,22 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
     if (!canvas || !container) return;
 
     const { width, height } = readSize();
-    const palette = getGlobePalette(isDark);
+    const palette = getEmeraldPalette(isDark);
     const initialOptions: COBEOptions = {
-      devicePixelRatio: getDevicePixelRatio(),
+      devicePixelRatio: getCappedDpr(),
       width,
       height,
       phi: orientationRef.current.phi,
       theta: orientationRef.current.theta,
       dark: palette.dark,
-      diffuse: 0.5,
-      mapSamples: 16000,
+      diffuse: 1.2,
+      mapSamples: 10000,
       mapBrightness: palette.mapBrightness,
       baseColor: palette.baseColor,
       markerColor: palette.markerColor,
       glowColor: palette.glowColor,
       markers: markersRef.current,
-      markerElevation: 0,
+      markerElevation: MARKER_ELEVATION,
     };
 
     let instance: Globe;
@@ -241,7 +324,7 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
         width: w,
         height: h,
       });
-      applyLabelStyles();
+      syncClusterOverlayPositions();
     };
 
     const stopLoop = () => {
@@ -277,7 +360,7 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
       ) {
         const { width: w, height: h } = sizeRef.current;
         currentGlobe.update({ phi: state.phi, theta: state.theta, width: w, height: h });
-        applyLabelStyles();
+        syncClusterOverlayPositions();
       }
 
       rafId = requestAnimationFrame(tick);
@@ -293,7 +376,7 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
       }
     };
 
-    // 首帧立刻同步尺寸与国旗标点位置
+    syncClusterOverlayPositions();
     const initFrame = requestAnimationFrame(() => {
       syncFrame();
       ensureLoop();
@@ -348,40 +431,38 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
       intersectionObserver?.disconnect();
       instance.destroy();
       globeRef.current = null;
-      // cobe v2 可能会给 canvas 包一层外层容器，重建前归位避免嵌套叠加
       const cobeWrapper = canvas.parentElement;
       if (cobeWrapper && cobeWrapper !== container) {
-        container.appendChild(canvas);
+        container.insertBefore(canvas, container.firstChild);
         cobeWrapper.remove();
       }
     };
-  }, [applyLabelStyles, isDark, markUnavailable, readSize, unavailable]);
+  }, [isDark, markUnavailable, readSize, syncClusterOverlayPositions, unavailable]);
 
-  // 节点地区变化时同步更新 markers 与标点定位
   useEffect(() => {
     const currentGlobe = globeRef.current;
     if (!currentGlobe) return;
     currentGlobe.update({ markers });
-    applyLabelStyles();
-  }, [applyLabelStyles, markers]);
+    syncClusterOverlayPositions();
+  }, [markers, syncClusterOverlayPositions]);
 
-  const setLabelRef = useCallback(
-    (code: string) => (element: HTMLDivElement | null) => {
-      if (element) {
-        labelElementsRef.current.set(code, element);
+  const setOverlayRef = useCallback(
+    (code: string) => (el: HTMLDivElement | null) => {
+      if (el) {
+        el.style.willChange = "transform, opacity, filter";
+        overlayElsRef.current.set(code, el);
         const cluster = clustersRef.current.find((item) => item.code === code);
         if (cluster) {
-          const { width, height } = sizeRef.current;
-          const { phi, theta } = orientationRef.current;
-          const style = projectClusterStyle(cluster.coord, width, height, phi, theta);
-          element.style.transform = style.transform;
-          element.style.opacity = style.opacity;
+          syncClusterOverlayPosition(cluster, el);
+        } else {
+          el.style.opacity = "0";
+          el.style.filter = "blur(20px)";
         }
       } else {
-        labelElementsRef.current.delete(code);
+        overlayElsRef.current.delete(code);
       }
     },
-    [],
+    [syncClusterOverlayPosition],
   );
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -426,16 +507,55 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
       />
-      {clusters.map((cluster) => (
+
+      {clusters.map((cluster) => {
+        const rate = regionRates.get(cluster.code) ?? { up: 0, down: 0 };
+        return (
+          <div
+            key={cluster.code}
+            ref={setOverlayRef(cluster.code)}
+            className="mao-earth-globe-overlay"
+            aria-hidden="true"
+          >
+            <span className="mao-earth-globe-overlay-flag">
+              <Flag region={cluster.code} size={16} />
+            </span>
+            <div className="mao-earth-globe-overlay-rates tabular">
+              <div className="mao-earth-globe-rate is-up">
+                <ChevronUp size={11} strokeWidth={2.4} />
+                <span>{formatRegionRate(rate.up)}</span>
+              </div>
+              <div className="mao-earth-globe-rate is-down">
+                <ChevronDown size={11} strokeWidth={2.4} />
+                <span>{formatRegionRate(rate.down)}</span>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+
+      {totalServers > 0 && (
         <div
-          key={cluster.code}
-          ref={setLabelRef(cluster.code)}
-          className="mao-earth-globe-flag"
-          aria-hidden="true"
+          className="mao-earth-globe-status tabular"
+          aria-label={t("在线 {online} 台，离线 {offline} 台", {
+            online: onlineServers,
+            offline: offlineServers,
+          })}
         >
-          <Flag region={cluster.code} size={18} />
+          {onlineServers > 0 && (
+            <span className="mao-earth-globe-status-item is-online">
+              <span className="mao-earth-globe-status-dot" />
+              <span>{onlineServers}</span>
+            </span>
+          )}
+          {offlineServers > 0 && (
+            <span className="mao-earth-globe-status-item is-offline">
+              <span className="mao-earth-globe-status-dot" />
+              <span>{offlineServers}</span>
+            </span>
+          )}
         </div>
-      ))}
+      )}
     </div>
   );
 });

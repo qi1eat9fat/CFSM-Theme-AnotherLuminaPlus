@@ -153,84 +153,67 @@
   box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.6);
 }
 
-@media (min-width: 900px) {
-  .mao-dashboard-hero.has-earth-globe {
+/* 左二右一布局：左栏上下堆叠（上：问候语 + 资产总值横排；下：完整集群状态），最右侧独占 448px 点阵地球 */
+.mao-hero-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mao-hero-top {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .mao-hero-top.has-asset-card {
     display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(220px, 280px);
-    gap: 20px;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 276px);
+    gap: 16px;
     align-items: stretch;
   }
-
-  .mao-dashboard-hero.has-earth-globe > .mao-hero-side {
-    grid-column: 1 / -1;
-  }
 }
 
-@media (min-width: 1180px) {
-  .mao-dashboard-hero {
+.mao-hero-asset-card {
+  min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .mao-dashboard-hero.has-earth-globe {
     display: grid;
-    grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
-    gap: 22px;
-  }
-
-  /* 指标卡只剩 0~1 张时左栏撑不起集群卡片的高度（要么只剩问候语、要么一张卡被拉成大方块），
-     改为上下排：问候语（和那一张卡，按正常高度通栏）在上，集群状态通栏在下 */
-  .mao-dashboard-hero[data-stat-cards="0"],
-  .mao-dashboard-hero[data-stat-cards="1"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* 带点阵地球时在 1180px~1279px 保持「左侧总览 + 点阵地球」并排，集群状态通栏在下方避免挤压 */
-  .mao-dashboard-hero.has-earth-globe {
-    grid-template-columns: minmax(0, 1.35fr) minmax(220px, 280px);
-  }
-
-  .mao-dashboard-hero.has-earth-globe > .mao-hero-side {
-    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1.38fr) minmax(340px, 448px);
+    gap: 24px;
+    align-items: center;
   }
 }
 
-@media (min-width: 1280px) {
-  .mao-dashboard-hero.has-earth-globe {
-    grid-template-columns: minmax(0, 1.38fr) minmax(230px, 290px) minmax(0, 0.96fr);
-    gap: 22px;
-  }
-
-  .mao-dashboard-hero.has-earth-globe > .mao-hero-side {
-    grid-column: auto;
-  }
-
-  .mao-dashboard-hero.has-earth-globe[data-stat-cards="0"],
-  .mao-dashboard-hero.has-earth-globe[data-stat-cards="1"] {
-    grid-template-columns: minmax(0, 1fr) minmax(230px, 280px);
-  }
-
-  .mao-dashboard-hero.has-earth-globe[data-stat-cards="0"] > .mao-hero-side,
-  .mao-dashboard-hero.has-earth-globe[data-stat-cards="1"] > .mao-hero-side {
-    grid-column: 1 / -1;
-  }
-}
-
-/* 顶部独立点阵地球区域（无额外外框，与 komari-theme-Glassmorphism 视觉保持一致） */
+/* 最右侧点阵地球区域（1:1 照搬 cf-server-monitor-theme-emerald 尺寸与动效） */
 .mao-hero-globe {
   display: flex;
   align-items: center;
   justify-content: center;
   min-width: 0;
-  padding: 2px 0;
+  width: 100%;
 }
 
 .mao-earth-globe {
   position: relative;
-  width: min(100%, 260px);
+  width: 100%;
+  max-width: 28rem; /* 448px = Tailwind max-w-md */
   aspect-ratio: 1 / 1;
   margin: 0 auto;
   flex-shrink: 0;
 }
 
-@media (min-width: 1280px) {
+@media (max-width: 639px) {
   .mao-earth-globe {
-    width: min(100%, 285px);
+    max-width: 21rem;
   }
 }
 
@@ -244,31 +227,129 @@
   touch-action: none;
   cursor: grab;
   contain: layout paint;
-  /* 轻微模糊柔化点阵，抑制旋转时的摩尔纹 */
-  filter: blur(0.45px);
 }
 
 .mao-earth-globe-canvas:active {
   cursor: grabbing;
 }
 
-.mao-earth-globe-flag {
+.mao-earth-globe-overlay {
   position: absolute;
+  top: -30px;
   left: 0;
-  top: 0;
   z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
   pointer-events: none;
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28);
-  transition: opacity 260ms ease;
-  will-change: transform, opacity;
+  border-radius: 6px;
+  transition: opacity 500ms ease, filter 500ms ease;
+  will-change: transform, opacity, filter;
 }
 
-.mao-dashboard-hero[data-stat-cards="0"] .mao-hero-header {
-  margin-bottom: 0;
+.mao-earth-globe-overlay-flag {
+  position: absolute;
+  bottom: -8px;
+  left: -8px;
+  z-index: 1;
+  display: block;
+  line-height: 0;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.16));
+}
+
+.mao-earth-globe-overlay-rates {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface, #ffffff) 68%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+:root[data-appearance="dark"] .mao-earth-globe-overlay-rates {
+  background: rgba(18, 18, 20, 0.65);
+}
+
+.mao-earth-globe-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mao-earth-globe-rate.is-up {
+  color: #16a34a;
+}
+
+.mao-earth-globe-rate.is-down {
+  color: #2563eb;
+}
+
+:root[data-appearance="dark"] .mao-earth-globe-rate.is-up {
+  color: #4ade80;
+}
+
+:root[data-appearance="dark"] .mao-earth-globe-rate.is-down {
+  color: #60a5fa;
+}
+
+.mao-earth-globe-status {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface, #ffffff) 68%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+:root[data-appearance="dark"] .mao-earth-globe-status {
+  background: rgba(18, 18, 20, 0.65);
+}
+
+.mao-earth-globe-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mao-earth-globe-status-item.is-online {
+  color: #16a34a;
+}
+
+.mao-earth-globe-status-item.is-offline {
+  color: #ca8a04;
+}
+
+:root[data-appearance="dark"] .mao-earth-globe-status-item.is-online {
+  color: #4ade80;
+}
+
+:root[data-appearance="dark"] .mao-earth-globe-status-item.is-offline {
+  color: #facc15;
+}
+
+.mao-earth-globe-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 .mao-hero-main {
@@ -281,10 +362,11 @@
 }
 
 .mao-hero-header {
-  margin-bottom: 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .mao-badge {

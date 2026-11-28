@@ -805,4 +805,9 @@ export const EN: Record<string, string> = {
   "点阵地球": "Dot-matrix globe",
   "在首页监控总览旁展示 3D 点阵地球与节点地区标点。":
     "Show a 3D dot-matrix globe with node region flags next to the homepage overview.",
+  "在首页监控总览最右侧展示 3D 点阵地球与地区实时网速。":
+    "Show a 3D dot-matrix globe with regional live speeds on the right of the homepage overview.",
+  "展示服务器资产总值与临期提醒入口。":
+    "Show total server asset value and renewal reminder entry.",
+  "在线 {online} 台，离线 {offline} 台": "{online} online, {offline} offline",
 };

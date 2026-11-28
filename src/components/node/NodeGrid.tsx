@@ -5,14 +5,9 @@ import {
   Activity,
   Check,
   CircleDollarSign,
-  Cpu,
-  HardDrive,
-  Layers,
-  Network,
   Pencil,
   Server,
   Sparkles,
-  Timer,
   X,
 } from "lucide-react";
 import { StatMetricIcon } from "../ui/StatMetricIcon";
@@ -31,8 +26,7 @@ import { usePublicConfig } from "@/hooks/usePublicConfig";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { useViewMode } from "@/hooks/useViewMode";
 import { usePriceVisibility } from "@/hooks/usePriceVisibility";
-import { getNodeMetricsSnapshot, type HomeNodeSummary } from "@/services/wsStore";
-import { formatBytes } from "@/utils/format";
+import type { HomeNodeSummary } from "@/services/wsStore";
 import { calculateCostSummary, getExchangeRates } from "@/utils/cost";
 import { useHiddenNodeUuids } from "@/hooks/useVisibleNodes";
 import {
@@ -97,40 +91,8 @@ interface HomeOverview {
   totalNodes: number;
   onlineNodes: number;
   offlineNodes: number;
-  trafficUp: number;
-  trafficDown: number;
   netUp: number;
   netDown: number;
-  avgCpu: number;
-  totalRamUsed: number;
-  totalRamTotal: number;
-  ramPct: number;
-  totalDiskUsed: number;
-  totalDiskTotal: number;
-  diskPct: number;
-  totalTcpConn: number;
-  totalUdpConn: number;
-  maxUptimeSeconds: number;
-  recentRebootNode: { name: string; seconds: number } | null;
-}
-
-function formatRebootAgo(seconds: number): { value: string; unit: string; fullText: string } {
-  if (!Number.isFinite(seconds) || seconds < 0) {
-    return { value: "—", unit: "", fullText: "—" };
-  }
-  if (seconds < 60) {
-    return { value: t("刚刚"), unit: "", fullText: t("刚刚") };
-  }
-  const days = Math.floor(seconds / 86400);
-  if (days >= 1) {
-    return { value: String(days), unit: t("天前"), fullText: t("{n}天前", { n: days }) };
-  }
-  const hours = Math.floor(seconds / 3600);
-  if (hours >= 1) {
-    return { value: String(hours), unit: t("小时前"), fullText: t("{n}小时前", { n: hours }) };
-  }
-  const minutes = Math.max(1, Math.floor(seconds / 60));
-  return { value: String(minutes), unit: t("分钟前"), fullText: t("{n}分钟前", { n: minutes }) };
 }
 
 function HomeBrand({ siteName }: { siteName: string }) {
@@ -218,14 +180,6 @@ function getTimeGreetingInfo(
   };
 }
 
-interface OverviewMetricCards {
-  connections: boolean;
-  cpu: boolean;
-  ram: boolean;
-  disk: boolean;
-  uptime: boolean;
-}
-
 function HomeOverviewCards({
   overview,
   costSummary,
@@ -238,7 +192,6 @@ function HomeOverviewCards({
   showDetailButton,
   showAssetCard,
   showEarthGlobe,
-  metricCards,
   renewalReminderDays,
   renewalNodes,
   dense,
@@ -265,8 +218,6 @@ function HomeOverviewCards({
   showDetailButton: boolean;
   showAssetCard: boolean;
   showEarthGlobe: boolean;
-  /** 资产总值以外五张指标卡各自显示与否（设置页「首页 → 总览 → 指标卡」）。 */
-  metricCards: OverviewMetricCards;
   renewalReminderDays: number;
   renewalNodes: RenewalReminderSource[];
   username: string;
@@ -285,9 +236,6 @@ function HomeOverviewCards({
   const [globeUnavailable, setGlobeUnavailable] = useState(false);
   const handleGlobeUnavailable = useCallback(() => setGlobeUnavailable(true), []);
   const renderEarthGlobe = showEarthGlobe && !globeUnavailable;
-  const globeRegions = useMemo(() => visibleNodes.map((node) => node.region), [visibleNodes]);
-  const statCardCount =
-    Object.values(metricCards).filter(Boolean).length + (showAssetCard ? 1 : 0);
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState("");
   const handleStartEdit = () => {
@@ -307,16 +255,6 @@ function HomeOverviewCards({
     }
     setIsEditingName(false);
   };
-
-  const totalConnections = overview.totalTcpConn + overview.totalUdpConn;
-  const [ramUsedValue, ramUsedUnit] = formatBytes(overview.totalRamUsed).split(" ");
-  const [diskUsedValue, diskUsedUnit] = formatBytes(overview.totalDiskUsed).split(" ");
-  const recentReboot = overview.recentRebootNode
-    ? {
-        name: overview.recentRebootNode.name,
-        ...formatRebootAgo(overview.recentRebootNode.seconds),
-      }
-    : null;
 
   const onlinePct =
     overview.totalNodes > 0 ? (overview.onlineNodes / overview.totalNodes) * 100 : 0;
@@ -381,198 +319,77 @@ function HomeOverviewCards({
         renderEarthGlobe && "has-earth-globe",
       )}
       aria-label={t("首页总览")}
-      data-stat-cards={statCardCount}
       data-palette={matrixColorTheme || "default"}
     >
-      {/* 左侧主要区域：问候语 + 6 宫格指标小卡片 */}
-      <div className="mao-hero-main">
-        <div className="mao-hero-header">
-          <div className="mao-badge">
-            <Sparkles size={12} className="text-(--text-primary)" />
-            <span>{t("监控总览")}</span>
-          </div>
-          <h1 className="mao-hero-greeting flex items-center gap-1.5 flex-wrap">
-            <span>{greetingInfo.greeting}{t("，")}</span>
-            {isEditingName ? (
-              <span className="inline-flex items-center gap-1">
-                <input
-                  type="text"
-                  autoFocus
-                  maxLength={40}
-                  value={tempName}
-                  onChange={(e) => setTempName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") handleSaveName();
-                    if (e.key === "Escape") setIsEditingName(false);
-                  }}
-                  placeholder={t("输入昵称 (如 jerry)")}
-                  className="px-2 py-0.5 text-base rounded bg-(--input-bg,rgba(0,0,0,0.3)) border border-(--accent) text-(--text-primary) focus:outline-none w-36"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveName}
-                  className="p-1 rounded bg-(--accent) text-white font-medium hover:opacity-90 transition-opacity"
-                  title={t("保存")}
-                >
-                  <Check size={14} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsEditingName(false)}
-                  className="p-1 rounded bg-white/10 text-(--text-muted) hover:text-(--text-primary) transition-colors"
-                  title={t("取消")}
-                >
-                  <X size={14} />
-                </button>
-              </span>
-            ) : (
-              <span
-                className={`inline-flex items-center gap-1.5 group ${loggedIn ? "cursor-pointer" : ""}`}
-                onClick={loggedIn ? handleStartEdit : undefined}
-                title={loggedIn ? t("点击快速修改管理员昵称") : undefined}
-              >
-                <DiaTextReveal text={username || "Guest"} />
-                {loggedIn && (
-                  <Pencil
-                    size={13}
-                    className="text-(--text-muted) opacity-0 group-hover:opacity-80 hover:text-(--accent) transition-all"
+      {/* 左栏（上：问候语 + 资产总值横排；下：完整集群状态） */}
+      <div className="mao-hero-left">
+        <div className={clsx("mao-hero-top", showAssetCard && "has-asset-card")}>
+          <div className="mao-hero-header">
+            <div className="mao-badge">
+              <Sparkles size={12} className="text-(--text-primary)" />
+              <span>{t("监控总览")}</span>
+            </div>
+            <h1 className="mao-hero-greeting flex items-center gap-1.5 flex-wrap">
+              <span>{greetingInfo.greeting}{t("，")}</span>
+              {isEditingName ? (
+                <span className="inline-flex items-center gap-1">
+                  <input
+                    type="text"
+                    autoFocus
+                    maxLength={40}
+                    value={tempName}
+                    onChange={(e) => setTempName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSaveName();
+                      if (e.key === "Escape") setIsEditingName(false);
+                    }}
+                    placeholder={t("输入昵称 (如 jerry)")}
+                    className="px-2 py-0.5 text-base rounded bg-(--input-bg,rgba(0,0,0,0.3)) border border-(--accent) text-(--text-primary) focus:outline-none w-36"
                   />
-                )}
-              </span>
-            )}
-          </h1>
-          <p className="mao-hero-subtitle">
-            {greetingInfo.subtitle}
-          </p>
-        </div>
-
-        {/* 指标卡片（最多 6 张，可在设置里逐张关掉）：data-cards 是实际张数，CSS 按张数排版，避免留空格 */}
-        {statCardCount > 0 && (
-        <div className="mao-stat-grid" data-cards={statCardCount}>
-          {/* 1. 活跃连接 (全站活跃连接数) */}
-          {metricCards.connections && (
-          <div className="mao-stat-card" data-metric="connections">
-            <div className="mao-stat-head">
-              <div className="mao-stat-title-wrap">
-                <StatMetricIcon metric="connections" icon={Network} />
-                <span className="mao-stat-label">{t("活跃连接")}</span>
-              </div>
-            </div>
-            <div className="mao-stat-value">
-              {totalConnections.toLocaleString()} <span className="mao-stat-unit">Conn</span>
-            </div>
-            <div className="mao-stat-footer">
-              <span className="mao-stat-caption" title={t("TCP 连接: {tcp} · UDP 连接: {udp}", { tcp: overview.totalTcpConn.toLocaleString(), udp: overview.totalUdpConn.toLocaleString() })}>
-                TCP {overview.totalTcpConn.toLocaleString()} · UDP {overview.totalUdpConn.toLocaleString()}
-              </span>
-            </div>
-          </div>
-
-          )}
-
-          {/* 2. 平均 CPU */}
-          {metricCards.cpu && (
-          <div className="mao-stat-card" data-metric="cpu">
-            <div className="mao-stat-head">
-              <div className="mao-stat-title-wrap">
-                <StatMetricIcon metric="cpu" icon={Cpu} />
-                <span className="mao-stat-label">{t("平均 CPU")}</span>
-              </div>
-            </div>
-            <div className="mao-stat-value">
-              {overview.avgCpu.toFixed(1)} <span className="mao-stat-unit">%</span>
-            </div>
-            <div className="mao-stat-footer">
-              <span className="mao-stat-caption">
-                {overview.onlineNodes > 0 ? t("{n} 台在线服务器", { n: overview.onlineNodes }) : t("暂无在线服务器")}
-              </span>
-            </div>
-          </div>
-
-          )}
-
-          {/* 3. 内存用量 */}
-          {metricCards.ram && (
-          <div className="mao-stat-card" data-metric="ram">
-            <div className="mao-stat-head">
-              <div className="mao-stat-title-wrap">
-                <StatMetricIcon metric="ram" icon={Layers} />
-                <span className="mao-stat-label">{t("内存用量")}</span>
-              </div>
-            </div>
-            <div className="mao-stat-value">
-              {ramUsedValue} <span className="mao-stat-unit">{ramUsedUnit}</span>
-            </div>
-            <div className="mao-stat-footer">
-              <span className="mao-stat-caption" title={t("已用: {used} / 总量: {total}", { used: formatBytes(overview.totalRamUsed), total: formatBytes(overview.totalRamTotal) })}>
-                {t("共 {total}", { total: formatBytes(overview.totalRamTotal) })} · {overview.ramPct.toFixed(1)}%
-              </span>
-            </div>
-          </div>
-
-          )}
-
-          {/* 4. 硬盘用量 */}
-          {metricCards.disk && (
-          <div className="mao-stat-card" data-metric="disk">
-            <div className="mao-stat-head">
-              <div className="mao-stat-title-wrap">
-                <StatMetricIcon metric="disk" icon={HardDrive} />
-                <span className="mao-stat-label">{t("硬盘用量")}</span>
-              </div>
-            </div>
-            <div className="mao-stat-value">
-              {diskUsedValue} <span className="mao-stat-unit">{diskUsedUnit}</span>
-            </div>
-            <div className="mao-stat-footer">
-              <span className="mao-stat-caption" title={t("已用: {used} / 总量: {total}", { used: formatBytes(overview.totalDiskUsed), total: formatBytes(overview.totalDiskTotal) })}>
-                {t("共 {total}", { total: formatBytes(overview.totalDiskTotal) })} · {overview.diskPct.toFixed(1)}%
-              </span>
-            </div>
-          </div>
-
-          )}
-
-          {/* 5. 最近重启 (全网最近重启时长 & 节点名称) */}
-          {metricCards.uptime && (
-          <div className="mao-stat-card" data-metric="uptime">
-            <div className="mao-stat-head">
-              <div className="mao-stat-title-wrap">
-                <StatMetricIcon metric="uptime" icon={Timer} />
-                <span className="mao-stat-label">{t("最近重启")}</span>
-              </div>
-            </div>
-            <div className="mao-stat-value">
-              {recentReboot ? (
-                <>
-                  {recentReboot.value}{" "}
-                  {recentReboot.unit && (
-                    <span className="mao-stat-unit">{recentReboot.unit}</span>
-                  )}
-                </>
+                  <button
+                    type="button"
+                    onClick={handleSaveName}
+                    className="p-1 rounded bg-(--accent) text-white font-medium hover:opacity-90 transition-opacity"
+                    title={t("保存")}
+                  >
+                    <Check size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingName(false)}
+                    className="p-1 rounded bg-white/10 text-(--text-muted) hover:text-(--text-primary) transition-colors"
+                    title={t("取消")}
+                  >
+                    <X size={14} />
+                  </button>
+                </span>
               ) : (
-                "—"
+                <span
+                  className={`inline-flex items-center gap-1.5 group ${loggedIn ? "cursor-pointer" : ""}`}
+                  onClick={loggedIn ? handleStartEdit : undefined}
+                  title={loggedIn ? t("点击快速修改管理员昵称") : undefined}
+                >
+                  <DiaTextReveal text={username || "Guest"} />
+                  {loggedIn && (
+                    <Pencil
+                      size={13}
+                      className="text-(--text-muted) opacity-0 group-hover:opacity-80 hover:text-(--accent) transition-all"
+                    />
+                  )}
+                </span>
               )}
-            </div>
-            <div className="mao-stat-footer">
-              <span
-                className="mao-stat-caption truncate"
-                title={
-                  recentReboot
-                    ? t("最近重启设备: {name} · {ago}", { name: recentReboot.name, ago: recentReboot.fullText })
-                    : t("暂无在线设备")
-                }
-              >
-                {recentReboot ? recentReboot.name : t("暂无在线设备")}
-              </span>
-            </div>
+            </h1>
+            <p className="mao-hero-subtitle">
+              {greetingInfo.subtitle}
+            </p>
           </div>
 
-          )}
-
-          {/* 6. 资产总值 (右上角钱币图标集成临期提醒悬浮窗) */}
+          {/* 仅保留资产总值卡片（右上角钱币图标集成临期提醒悬浮窗） */}
           {showAssetCard && (
-            <div className={`mao-stat-card${renewalPopoverOpen ? " is-popover-open" : ""}`} data-metric="asset">
+            <div
+              className={`mao-stat-card mao-hero-asset-card${renewalPopoverOpen ? " is-popover-open" : ""}`}
+              data-metric="asset"
+            >
               <div className="mao-stat-head">
                 <div className="mao-stat-title-wrap">
                   <StatMetricIcon metric="asset" icon={CircleDollarSign} />
@@ -607,23 +424,9 @@ function HomeOverviewCards({
             </div>
           )}
         </div>
-        )}
-      </div>
 
-      {/* 独立点阵地球区域（与左侧总览并排） */}
-      {renderEarthGlobe && (
-        <div className="mao-hero-globe">
-          <Suspense fallback={null}>
-            <DotMatrixGlobe
-              regions={globeRegions}
-              onUnavailable={handleGlobeUnavailable}
-            />
-          </Suspense>
-        </div>
-      )}
-
-      {/* 右侧集群状态区域 */}
-      <div className="mao-hero-side">
+        {/* 左下：完整集群状态区域 */}
+        <div className="mao-hero-side">
         <div
           className="mao-progress-container"
           data-palette={matrixColorTheme || "default"}
@@ -755,6 +558,19 @@ function HomeOverviewCards({
           )}
         </div>
       </div>
+      </div>
+
+      {/* 最右侧：独立 448px 点阵地球（1:1 照搬 emerald） */}
+      {renderEarthGlobe && (
+        <div className="mao-hero-globe">
+          <Suspense fallback={null}>
+            <DotMatrixGlobe
+              nodes={visibleNodes}
+              onUnavailable={handleGlobeUnavailable}
+            />
+          </Suspense>
+        </div>
+      )}
     </section>
   );
 }
@@ -866,95 +682,33 @@ export function NodeGrid() {
   const overview = useMemo<HomeOverview>(() => {
     let onlineNodes = 0;
     let offlineNodes = 0;
-    let trafficUp = 0;
-    let trafficDown = 0;
     let netUp = 0;
     let netDown = 0;
-    let totalCpu = 0;
-    let totalRamUsed = 0;
-    let totalRamTotal = 0;
-    let totalDiskUsed = 0;
-    let totalDiskTotal = 0;
-    let totalTcpConn = 0;
-    let totalUdpConn = 0;
 
     for (const node of visibleNodes) {
       if (node.online === true) {
         onlineNodes += 1;
-        totalCpu += node.cpuPct || 0;
-        totalRamUsed += node.ramUsed || 0;
-        totalDiskUsed += node.diskUsed || 0;
-        totalTcpConn += node.tcpConn || 0;
-        totalUdpConn += node.udpConn || 0;
       } else if (node.online === false) {
         offlineNodes += 1;
       }
-      totalRamTotal += node.ramTotal || 0;
-      totalDiskTotal += node.diskTotal || 0;
-      trafficUp += node.trafficUp;
-      trafficDown += node.trafficDown;
       netUp += node.netUp;
       netDown += node.netDown;
-    }
-
-    const avgCpu = onlineNodes > 0 ? totalCpu / onlineNodes : 0;
-    const ramPct = totalRamTotal > 0 ? (totalRamUsed / totalRamTotal) * 100 : 0;
-    const diskPct = totalDiskTotal > 0 ? (totalDiskUsed / totalDiskTotal) * 100 : 0;
-
-    let maxUptimeSeconds = 0;
-    let minUptimeSeconds = Number.POSITIVE_INFINITY;
-    let recentRebootNode: { name: string; seconds: number } | null = null;
-
-    for (const meta of visibleMeta) {
-      const metrics = getNodeMetricsSnapshot(meta.uuid);
-      if (metrics && metrics.online === true && Number.isFinite(metrics.uptime) && metrics.uptime > 0) {
-        if (metrics.uptime > maxUptimeSeconds) {
-          maxUptimeSeconds = metrics.uptime;
-        }
-        if (metrics.uptime < minUptimeSeconds) {
-          minUptimeSeconds = metrics.uptime;
-          recentRebootNode = {
-            name: meta.name?.trim() || meta.uuid,
-            seconds: metrics.uptime,
-          };
-        }
-      }
     }
 
     return {
       totalNodes: visibleNodes.length,
       onlineNodes,
       offlineNodes,
-      trafficUp,
-      trafficDown,
       netUp,
       netDown,
-      avgCpu,
-      totalRamUsed,
-      totalRamTotal,
-      ramPct,
-      totalDiskUsed,
-      totalDiskTotal,
-      diskPct,
-      totalTcpConn,
-      totalUdpConn,
-      maxUptimeSeconds,
-      recentRebootNode,
     };
-  }, [visibleNodes, visibleMeta]);
+  }, [visibleNodes]);
   const showHomeOverview = themeSettings.isReady && themeSettings.showHomeOverview;
   const hasNodes = visibleMeta.length > 0;
   const loggedIn = Boolean(me?.logged_in);
   const canAccessAssets = loggedIn || themeSettings.showPriceForGuests;
   // 资产总值卡片：访客能不能看价格由 showPriceForGuests 管；整张卡还可以在设置里单独关掉（showAssetOverview）。
   const showAssetCard = showHomeOverview && hasNodes && themeSettings.showAssetOverview;
-  const overviewMetricCards: OverviewMetricCards = {
-    connections: themeSettings.showConnectionsOverview,
-    cpu: themeSettings.showCpuOverview,
-    ram: themeSettings.showRamOverview,
-    disk: themeSettings.showDiskOverview,
-    uptime: themeSettings.showUptimeOverview,
-  };
   const showCostDetailButton =
     showAssetCard && themeSettings.isReady && themeSettings.showCostSummary && canAccessAssets;
   const showCostFloatingButton =
@@ -1197,7 +951,6 @@ export function NodeGrid() {
           showDetailButton={showCostDetailButton}
           showAssetCard={showAssetCard}
           showEarthGlobe={themeSettings.showEarthGlobe}
-          metricCards={overviewMetricCards}
           renewalReminderDays={
             themeSettings.isReady ? themeSettings.renewalReminderDays : 0
           }
