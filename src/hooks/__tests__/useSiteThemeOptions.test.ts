@@ -45,4 +45,23 @@ describe("buildSiteThemeOptions", () => {
     expect(snapshot.desktopNodeViewMode).toBe("large");
     expect(snapshot.metricColors).toEqual({ cpu: "#333333", disk: "#222222" });
   });
+
+  it("preserves CF-Server-Monitor's three_net_panel_count and clips line overrides to it", () => {
+    const snapshot = buildSiteThemeOptions({
+      ...base,
+      siteSettings: { three_net_panel_count: 4 },
+      localLineOverrides: { "node-a": { "0": 5, "3": 6, "4": 7 } },
+    });
+
+    expect(snapshot.three_net_panel_count).toBe(4);
+    expect(snapshot.homepagePingLineOverrides).toEqual({ "node-a": { "0": 5, "3": 6 } });
+
+    const hiddenSnapshot = buildSiteThemeOptions({
+      ...base,
+      siteSettings: { three_net_panel_count: 0 },
+      localLineOverrides: { "node-a": { "0": 5 } },
+    });
+    expect(hiddenSnapshot.three_net_panel_count).toBe(0);
+    expect(hiddenSnapshot.homepagePingLineOverrides).toEqual({});
+  });
 });

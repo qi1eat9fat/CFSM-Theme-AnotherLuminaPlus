@@ -791,4 +791,18 @@ export const EN: Record<string, string> = {
   "iPhone 侧栏检测": "iPhone side column detection",
   "iPhone Duo 侧栏不正常时，在主屏幕 App 里打开这一页截图或复制下面的信息。":
     "If the iPhone Duo side column looks wrong, open this page in the Home Screen app and screenshot or copy the details below.",
+  "设定延迟展示方式与图形风格，线路自动沿用 CF-Server-Monitor 后端配置。":
+    "Configure latency display mode and chart style. Probe lines automatically follow CF-Server-Monitor settings.",
+  "线路来源": "Line source",
+  "已沿用 CF-Server-Monitor": "Following CF-Server-Monitor",
+  "探测线路、自定义名称、单机禁用状态以及条数上限（three_net_panel_count）均自动同步自 CF-Server-Monitor；关闭后台「首页显示节点详情」时自动切换为紧凑实时延迟标签。":
+    "Probe lines, custom names, per-server disabled states, and panel line limit (three_net_panel_count) sync automatically from CF-Server-Monitor. When \"Show node details on homepage\" is off in admin, cards switch to compact live latency chips.",
+  "当前条数上限：{n} 条": "Current line limit: {n}",
+  "当前条数上限：已隐藏（0 条）": "Current line limit: hidden (0)",
+  "首页节点详情：已开启": "Homepage node details: on",
+  "首页节点详情：已关闭（紧凑实时延迟）": "Homepage node details: off (compact live chips)",
+  "节点分布点阵地球": "Node distribution dot-matrix globe",
+  "点阵地球": "Dot-matrix globe",
+  "在首页监控总览旁展示 3D 点阵地球与节点地区标点。":
+    "Show a 3D dot-matrix globe with node region flags next to the homepage overview.",
 };

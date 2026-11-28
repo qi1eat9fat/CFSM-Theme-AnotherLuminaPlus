@@ -19,11 +19,14 @@ import {
 import type { Me, PublicConfig, ThemeSettings } from "@/types/cfsm";
 import {
   EMPTY_PING_LINE_OVERRIDES_BY_NODE,
-  mergePingLineOverridesByNode,
+  nodePingLineOverrides,
+  type PingLineOverrides,
   type PingLineOverridesByNode,
 } from "@/utils/pingLineOverrides";
 import {
+  DEFAULT_THREE_NET_PANEL_COUNT,
   normalizeThemeSettings,
+  parseThreeNetPanelCount,
   withPreferredAppearance,
   type Appearance,
 } from "@/utils/themeSettings";
@@ -51,6 +54,30 @@ export interface SiteThemeOptionsSources {
  * 取色器的「保存到后端」早先自己拼了一份：没垫后台默认外观 —— 主题设置里没写默认外观时写成了
  * 「跟随系统」，把后台设的深色 / 浅色对所有访客盖掉；也没带卡片上换的线路。
  */
+function mergeOverridesWithinSlotLimit(
+  slotLimit: number,
+  site: PingLineOverridesByNode,
+  local: PingLineOverridesByNode,
+): PingLineOverridesByNode {
+  if (slotLimit <= 0) return EMPTY_PING_LINE_OVERRIDES_BY_NODE;
+  const merged: Record<string, PingLineOverrides> = {};
+  for (const uuid of new Set([...Object.keys(site), ...Object.keys(local)])) {
+    if (!uuid || uuid === "__proto__") continue;
+    const combined: Record<string, number> = {};
+    for (const [slot, taskId] of Object.entries({
+      ...nodePingLineOverrides(site, uuid),
+      ...nodePingLineOverrides(local, uuid),
+    })) {
+      const index = Number(slot);
+      if (Number.isInteger(index) && index >= 0 && index < slotLimit) {
+        combined[slot] = taskId;
+      }
+    }
+    if (Object.keys(combined).length > 0) merged[uuid] = combined;
+  }
+  return Object.keys(merged).length > 0 ? merged : EMPTY_PING_LINE_OVERRIDES_BY_NODE;
+}
+
 export function buildSiteThemeOptions({
   siteSettings,
   preferredAppearance,
@@ -65,11 +92,21 @@ export function buildSiteThemeOptions({
       ...draftSettings,
     }) as ThemeSettings & Record<string, unknown>,
   );
+  // 保留 CF-Server-Monitor 内置主题的 `three_net_panel_count`：站长在 CFSM 设过条数上限时，
+  // 保存本主题的其它配置不能把它冲掉。
+  const explicitThreeNetPanelCount =
+    parseThreeNetPanelCount(draftSettings?.three_net_panel_count) ??
+    parseThreeNetPanelCount(localSettings.three_net_panel_count) ??
+    parseThreeNetPanelCount(siteSettings?.three_net_panel_count);
+  const slotLimit = explicitThreeNetPanelCount ?? DEFAULT_THREE_NET_PANEL_COUNT;
   return {
     ...normalized,
-    // 本机换过的行压过站点已存的那份（见 mergePingLineOverridesByNode）。
-    homepagePingLineOverrides: mergePingLineOverridesByNode(
-      normalized.homepageMultiPingTaskIds,
+    ...(explicitThreeNetPanelCount !== undefined
+      ? { three_net_panel_count: explicitThreeNetPanelCount }
+      : {}),
+    // 本机换过的行压过站点已存的那份，并按当前 CFSM 条数上限裁剪越界槽位。
+    homepagePingLineOverrides: mergeOverridesWithinSlotLimit(
+      slotLimit,
       normalized.homepagePingLineOverrides,
       localLineOverrides,
     ),

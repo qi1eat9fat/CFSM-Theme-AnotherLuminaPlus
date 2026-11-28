@@ -18,6 +18,7 @@ import { IpStackBadges } from "./IpStackBadges";
 import { NodeCardHead } from "./NodeCardHead";
 import { nodeDetailPath } from "./useNodeDetailClick";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
+import { LivePingChips } from "./LivePingChips";
 import { PingSparklineChart } from "./PingSparkline";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { MetricDetailTip, useMetricDetailTip } from "./MetricDetailTip";
@@ -481,6 +482,9 @@ export const MiniNodeCard = memo(function MiniNodeCard({
     node,
     ping,
     pingBuckets,
+    livePingChips,
+    showLatencySection,
+    showThreeNetDetails,
     footerTags,
     renewalPrice,
     isPriceVisible,
@@ -512,15 +516,20 @@ export const MiniNodeCard = memo(function MiniNodeCard({
       </NodeCardHead>
       <MiniVitals node={node} loadFraction={loadFraction} />
       <MiniFlow node={node} upRate={upRate} downRate={downRate} />
-      <MiniHealth
-        ping={ping}
-        pingBuckets={pingBuckets}
-        latencyColor={latencyColor}
-        lossColor={lossColor}
-        hasRealHomepagePingBinding={hasRealHomepagePingBinding}
-        pingLoading={pingLoading}
-        pingError={pingError}
-      />
+      {showLatencySection &&
+        (!showThreeNetDetails ? (
+          <LivePingChips chips={livePingChips} density="mini" />
+        ) : (
+          <MiniHealth
+            ping={ping}
+            pingBuckets={pingBuckets}
+            latencyColor={latencyColor}
+            lossColor={lossColor}
+            hasRealHomepagePingBinding={hasRealHomepagePingBinding}
+            pingLoading={pingLoading}
+            pingError={pingError}
+          />
+        ))}
     </article>
   );
 });

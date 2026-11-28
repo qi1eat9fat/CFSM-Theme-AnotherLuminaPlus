@@ -396,6 +396,107 @@ export function parseLatencyWindow(server: CfsmServer): PingLiveSample[] {
   return out.sort((left, right) => left.time - right.time);
 }
 
+export const EMPTY_ENABLED_CARRIER_TASK_IDS: readonly number[] = Object.freeze([]);
+
+const EXTRA_CARRIER_KEYS = new Set<CarrierKey>(["node_1", "node_2", "node_3", "node_4"]);
+
+function isProbeDisabledValue(value: unknown): boolean {
+  return value === false || (typeof value === "string" && value.trim().toLowerCase() === "false");
+}
+
+function isProbeNumberValue(value: unknown): boolean {
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value === "string" && value.trim() !== "") {
+    return Number.isFinite(Number.parseFloat(value));
+  }
+  return false;
+}
+
+function normalizeProbePatchValue(value: unknown): number | null | false {
+  if (isProbeDisabledValue(value)) return false;
+  return toNullableNumber(value);
+}
+
+/**
+ * 解析这台节点在 CF-Server-Monitor 中启用的探测线路 id 列表（按 CARRIER_TASKS 规范顺序）。
+ *
+ * 与 CF-Server-Monitor 内置主题 `useServerCardData.js` 的 `isDisabledByLatestLoss` 同口径：
+ * - 优先看实时标量 `loss_<key>`（秒级生效）：`false` = 禁用，数字（含 0%）= 启用；
+ * - 缺失/为 null 时再看实时标量 `ping_<key>`：`false` = 禁用，数字（含 0ms）= 启用；
+ * - 再回退到 `server.loss` / `server.ping` 窗口最后一条：`false` = 禁用，数字或 null = 启用；
+ * - 老版本后端不下发 `node_1..4` 时，若节点从未出现过任何扩展槽位字段，则不把它们算作启用。
+ */
+export function resolveEnabledCarrierTaskIds(server: CfsmServer): readonly number[] {
+  const lossList = Array.isArray(server.loss) ? server.loss : [];
+  const pingList = Array.isArray(server.ping) ? server.ping : [];
+  const lastLoss =
+    lossList.length > 0 ? (lossList[lossList.length - 1] as Record<string, unknown>) : null;
+  const lastPing =
+    pingList.length > 0 ? (pingList[pingList.length - 1] as Record<string, unknown>) : null;
+  const raw = server as unknown as Record<string, unknown>;
+
+  const hasAnyExtraCarrierField = CARRIER_TASKS.some(
+    (task) =>
+      EXTRA_CARRIER_KEYS.has(task.key) &&
+      (raw[task.lossField] !== undefined ||
+        raw[task.field] !== undefined ||
+        lastLoss?.[task.key] !== undefined ||
+        lastPing?.[task.key] !== undefined),
+  );
+
+  const enabled: number[] = [];
+  for (const task of CARRIER_TASKS) {
+    const realtimeLoss = raw[task.lossField];
+    if (isProbeDisabledValue(realtimeLoss)) continue;
+    if (isProbeNumberValue(realtimeLoss)) {
+      enabled.push(task.id);
+      continue;
+    }
+
+    const realtimePing = raw[task.field];
+    if (isProbeDisabledValue(realtimePing)) continue;
+    if (isProbeNumberValue(realtimePing)) {
+      enabled.push(task.id);
+      continue;
+    }
+
+    const windowLoss = lastLoss?.[task.key];
+    if (isProbeDisabledValue(windowLoss)) continue;
+    if (isProbeNumberValue(windowLoss) || windowLoss === null) {
+      enabled.push(task.id);
+      continue;
+    }
+
+    const windowPing = lastPing?.[task.key];
+    if (isProbeDisabledValue(windowPing)) continue;
+    if (isProbeNumberValue(windowPing) || windowPing === null) {
+      enabled.push(task.id);
+      continue;
+    }
+
+    if (realtimeLoss === null || realtimePing === null) {
+      enabled.push(task.id);
+      continue;
+    }
+
+    if (EXTRA_CARRIER_KEYS.has(task.key) && !hasAnyExtraCarrierField) {
+      continue;
+    }
+
+    enabled.push(task.id);
+  }
+  return enabled.length > 0 ? enabled : EMPTY_ENABLED_CARRIER_TASK_IDS;
+}
+
+function sameNumberList(a: readonly number[], b: readonly number[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 function sameCarrierPing(a: CarrierPingSnapshot, b: CarrierPingSnapshot): boolean {
   for (const key of CARRIER_KEYS) {
     if (a[key] !== b[key]) return false;
@@ -432,6 +533,7 @@ export function toNodeMetrics(
   const bootTime = normalizeTimestamp(server.boot_time);
   const updatedAt = normalizeTimestamp(server.last_updated || server.timestamp);
   const ping = carrierPingFromServer(server);
+  const enabledCarrierTaskIds = resolveEnabledCarrierTaskIds(server);
 
   const next: NodeMetrics = {
     online: isServerOnline(server, now),
@@ -461,6 +563,10 @@ export function toNodeMetrics(
     gpuName: gpuDisplayName(gpus),
     diskIo: server.disk ?? null,
     ping: previous && sameCarrierPing(previous.ping, ping) ? previous.ping : ping,
+    enabledCarrierTaskIds:
+      previous && sameNumberList(previous.enabledCarrierTaskIds, enabledCarrierTaskIds)
+        ? previous.enabledCarrierTaskIds
+        : enabledCarrierTaskIds,
     updatedAt,
   };
 
@@ -499,6 +605,7 @@ export function emptyNodeMetrics(info: NodeInfo, online: boolean | null): NodeMe
     gpuName: info.gpu_name,
     diskIo: null,
     ping: EMPTY_CARRIER_PING,
+    enabledCarrierTaskIds: EMPTY_ENABLED_CARRIER_TASK_IDS,
     updatedAt: 0,
   };
 }
@@ -529,9 +636,9 @@ const NUMERIC_PATCH_FIELDS = new Set([
   "report_interval",
 ]);
 
-// 从线路表推导：手写时只列了前四条，后四条（ping_node_* / loss_node_*）的 `false` 会原样进合并结果，
-// 和上一份解析好的 null 一比永远「不相等」，每帧都白生成一个新对象。
-const NULLABLE_NUMERIC_PATCH_FIELDS = new Set<string>(
+// 从线路表推导：探测字段保留 CFSM 三态语义（false=未启用/禁用，null=超时，number=有效值），
+// 重复到达的 `false` 保持引用相等，不白生成新对象。
+const PROBE_METRIC_PATCH_FIELDS = new Set<string>(
   CARRIER_TASKS.flatMap((task) => [task.field, task.lossField]),
 );
 
@@ -554,8 +661,8 @@ export function mergeServerPatch(
     let normalized: unknown = value;
     if (NUMERIC_PATCH_FIELDS.has(key)) {
       normalized = toNumber(value, toNumber(next[key], 0));
-    } else if (NULLABLE_NUMERIC_PATCH_FIELDS.has(key)) {
-      normalized = toNullableNumber(value);
+    } else if (PROBE_METRIC_PATCH_FIELDS.has(key)) {
+      normalized = normalizeProbePatchValue(value);
     } else if (key === "disk") {
       // disk 缺失/全零时后端不会下发，收到时整体替换。
       normalized = value;

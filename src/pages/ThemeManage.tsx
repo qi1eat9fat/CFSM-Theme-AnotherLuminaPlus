@@ -47,7 +47,8 @@ import { Flag } from "@/components/ui/Flag";
 import { MatrixPatternEditor } from "@/components/matrix/MatrixPatternEditor";
 import { LatencyBars } from "@/components/node/LatencyBars";
 import { QualityBars } from "@/components/node/QualityBars";
-import { useCarrierNames, usePublicConfig } from "@/hooks/usePublicConfig";
+import { usePublicConfig, useThreeNetPanelCount } from "@/hooks/usePublicConfig";
+import { useShowThreeNetDetails } from "@/hooks/useNode";
 import { useHourlyClock } from "@/hooks/useClock";
 import { useAllPingLineOverrides } from "@/hooks/usePingOverview";
 import {
@@ -60,7 +61,6 @@ import {
 } from "@/hooks/useSiteThemeOptions";
 import { useLocalThemeSettings } from "@/hooks/useThemeSettings";
 import { getNodes } from "@/services/api";
-import { carrierPingTasks } from "@/services/cfsm/mappers";
 import { clearPingLineOverrides } from "@/services/pingLineOverrideStore";
 import {
   getLocalThemeSettings,
@@ -72,7 +72,6 @@ import type {
   MatrixColorTheme,
   MatrixBootEffect,
   NodeInfo,
-  PingTask,
   ThemeSettings,
   PingLatencyColors,
   PingLatencyThresholds,
@@ -117,15 +116,6 @@ import {
   sortHomeGroupOptions,
 } from "@/utils/homeNodes";
 import { MAX_RENEWAL_REMINDER_DAYS } from "@/utils/renewalReminder";
-import {
-  HOMEPAGE_MULTI_PING_MAX_COUNT,
-  HOMEPAGE_MULTI_PING_MIN_COUNT,
-  assignHomepageMultiPingTask,
-  isHomepageMultiPingConfigured,
-  normalizeHomepageMultiPingTaskIds,
-  normalizeHomepagePingTaskBindings,
-  type HomepagePingTaskBindings,
-} from "@/utils/pingTasks";
 import {
   DEFAULT_THEME_SETTINGS,
   changedThemeSettings,
@@ -277,14 +267,6 @@ function localDateInputMax() {
   ].join("-");
 }
 
-function sortTasks(tasks: PingTask[]) {
-  return [...tasks].sort((left, right) => {
-    if (left.weight !== right.weight) return left.weight - right.weight;
-    if (left.id !== right.id) return left.id - right.id;
-    return left.name.localeCompare(right.name);
-  });
-}
-
 function buildPremiumEntry(
   amount: number,
   paidCny?: number,
@@ -319,92 +301,6 @@ function filterClients(clients: NodeInfo[], rawKeyword: string) {
   });
 }
 
-function summarizeNodes(
-  uuids: string[],
-  clientsById: Map<string, NodeInfo>,
-) {
-  if (uuids.length === 0) return t("点右侧「编辑节点」把节点加进来");
-  const names = uuids.map((uuid) => clientsById.get(uuid)?.name || uuid);
-  const summary = names.join(t("、"));
-  return summary.length > 92 ? `${summary.slice(0, 92)}...` : summary;
-}
-
-function pruneBindings(bindings: HomepagePingTaskBindings) {
-  const normalized = normalizeHomepagePingTaskBindings(bindings);
-  const pruned: HomepagePingTaskBindings = {};
-
-  for (const [taskId, clients] of Object.entries(normalized)) {
-    if (clients.length > 0) {
-      pruned[taskId] = clients;
-    }
-  }
-
-  return pruned;
-}
-
-function applyClientAssignment(
-  bindings: HomepagePingTaskBindings,
-  taskId: number,
-  clientUuid: string,
-  checked: boolean,
-) {
-  const taskKey = String(taskId);
-  const next = pruneBindings(bindings);
-
-  for (const [currentTaskId, clients] of Object.entries(next)) {
-    const filtered = clients.filter((uuid) => uuid !== clientUuid);
-    if (filtered.length > 0) {
-      next[currentTaskId] = filtered;
-    } else {
-      delete next[currentTaskId];
-    }
-  }
-
-  if (checked) {
-    const selected = next[taskKey] ?? [];
-    next[taskKey] = Array.from(new Set([...selected, clientUuid])).sort((left, right) =>
-      left.localeCompare(right),
-    );
-  }
-
-  return next;
-}
-
-function invertBindings(bindings: HomepagePingTaskBindings): Map<string, string> {
-  const assignedTaskByClient = new Map<string, string>();
-  for (const [taskId, clients] of Object.entries(bindings)) {
-    for (const clientUuid of clients) {
-      assignedTaskByClient.set(clientUuid, taskId);
-    }
-  }
-  return assignedTaskByClient;
-}
-
-function applyAvailableClientAssignments(
-  bindings: HomepagePingTaskBindings,
-  taskId: number,
-  clientUuids: string[],
-) {
-  const taskKey = String(taskId);
-  const next = pruneBindings(bindings);
-  const assignedTaskByClient = invertBindings(next);
-  const selected = new Set(next[taskKey] ?? []);
-
-  for (const clientUuid of clientUuids) {
-    const assignedTaskId = assignedTaskByClient.get(clientUuid);
-    if (assignedTaskId && assignedTaskId !== taskKey) continue;
-    selected.add(clientUuid);
-  }
-
-  if (selected.size > 0) {
-    next[taskKey] = [...selected].sort((left, right) => left.localeCompare(right));
-  } else {
-    delete next[taskKey];
-  }
-
-  return next;
-}
-
 function pickManagedThemeSettings(settings: ResolvedThemeSettings) {
   return {
     defaultAppearance: settings.defaultAppearance,
@@ -417,18 +313,15 @@ function pickManagedThemeSettings(settings: ResolvedThemeSettings) {
     matrixBootEffect: settings.matrixBootEffect,
     matrixCustomPattern: settings.matrixCustomPattern,
     matrixUserPresets: settings.matrixUserPresets,
-    homepagePingBindings: settings.homepagePingBindings,
-    homepageDefaultPingTaskId: settings.homepageDefaultPingTaskId,
     enableHomepageMultiPing: settings.enableHomepageMultiPing,
-    homepageMultiPingTaskIds: settings.homepageMultiPingTaskIds,
     homepagePingStyle: settings.homepagePingStyle,
-    fakePingForUnbound: settings.fakePingForUnbound,
     pingLatencyThresholds: normalizePingLatencyThresholds(settings.pingLatencyThresholds),
     pingLatencyColors: normalizePingLatencyColors(settings.pingLatencyColors),
     pingLossThresholds: normalizePingLossThresholds(settings.pingLossThresholds),
     pingLossColors: normalizePingLossColors(settings.pingLossColors),
     trafficSpectrumColors: normalizeTrafficSpectrumColors(settings.trafficSpectrumColors),
     showHomeOverview: settings.showHomeOverview,
+    showEarthGlobe: settings.showEarthGlobe,
     showAssetOverview: settings.showAssetOverview,
     showConnectionsOverview: settings.showConnectionsOverview,
     showCpuOverview: settings.showCpuOverview,
@@ -589,189 +482,6 @@ function SettingSelect({
     </div>
   );
 }
-
-const EMPTY_ASSIGNED_CLIENTS: string[] = [];
-const EMPTY_ADMIN_CLIENTS: NodeInfo[] = [];
-
-const TaskBindingSection = memo(function TaskBindingSection({
-  task,
-  defaultTaskId,
-  assigned,
-  expanded,
-  clientsById,
-  visibleClients,
-  assignedTaskByClientUuid,
-  nodeSearch,
-  onNodeSearch,
-  onToggleExpand,
-  onPatchBindings,
-}: {
-  task: PingTask;
-  defaultTaskId: number;
-  assigned: string[];
-  expanded: boolean;
-  clientsById: Map<string, NodeInfo>;
-  visibleClients: NodeInfo[];
-  assignedTaskByClientUuid: Map<string, string>;
-  nodeSearch: string;
-  onNodeSearch: (value: string) => void;
-  onToggleExpand: (taskId: number) => void;
-  onPatchBindings: (
-    updater: (prev: HomepagePingTaskBindings) => HomepagePingTaskBindings,
-  ) => void;
-}) {
-  useLang();
-  // 绑定里存的是节点 ID，节点删了 ID 还留着（站长 2026-09-19：5 台节点显示「11 台」，多出来的 6 个
-  // 全是删掉的节点、还只能显示成 ID）。台数和名单只算节点表里还在的；节点表没加载出来时先照存的显示。
-  // 存的数据不动：访客的节点表里没有隐藏节点，按它删会把隐藏节点的绑定一起删掉。
-  const existingAssigned =
-    clientsById.size > 0 ? assigned.filter((uuid) => clientsById.has(uuid)) : assigned;
-  const assignedSummary = summarizeNodes(existingAssigned, clientsById);
-  const isDefaultTask = task.id === defaultTaskId;
-  const selectableVisibleClients = expanded
-    ? visibleClients.filter((client) => {
-        const assignedTaskId = assignedTaskByClientUuid.get(client.uuid);
-        return !assignedTaskId || assignedTaskId === String(task.id);
-      })
-    : EMPTY_ADMIN_CLIENTS;
-  const allVisibleSelectableAssigned =
-    selectableVisibleClients.length > 0 &&
-    selectableVisibleClients.every((client) => assigned.includes(client.uuid));
-  return (
-    <section className="surface-inset px-4 py-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-[15px] font-semibold text-(--text-primary)">
-              {task.name || t("任务 #{id}", { id: task.id })}
-            </h3>
-            {isDefaultTask && (
-              <span className="rounded-full border border-(--hairline) px-2 py-0.5 text-[10px] font-medium text-(--text-tertiary)">
-                {t("默认线路")}
-              </span>
-            )}
-          </div>
-          <div className="mt-2 text-[12px] text-(--text-secondary)">
-            <span className="font-medium text-(--text-primary)">
-              {existingAssigned.length > 0
-                ? t("{n} 台节点在首页显示这条线路的延迟", { n: existingAssigned.length })
-                : t("还没有节点选这条线路")}
-            </span>
-            {isDefaultTask && (
-              <>
-                <span className="mx-2 text-(--text-tertiary)">·</span>
-                <span>{t("没单独指定线路的节点都走这条")}</span>
-              </>
-            )}
-          </div>
-          <p className="mt-2 text-[12px] text-(--text-tertiary)" title={assignedSummary}>
-            {assignedSummary}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {expanded && (
-            <button
-              type="button"
-              disabled={selectableVisibleClients.length === 0 || allVisibleSelectableAssigned}
-              onClick={() => {
-                onPatchBindings((prev) =>
-                  applyAvailableClientAssignments(
-                    prev,
-                    task.id,
-                    selectableVisibleClients.map((client) => client.uuid),
-                  ),
-                );
-              }}
-              className="theme-manage-button is-compact"
-            >
-              {allVisibleSelectableAssigned ? t("已全选可用") : t("全选可用")}
-            </button>
-          )}
-          {assigned.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                onPatchBindings((prev) => {
-                  const next = { ...prev };
-                  delete next[String(task.id)];
-                  return pruneBindings(next);
-                });
-              }}
-              className="theme-manage-button is-compact is-danger"
-            >
-              {t("清空节点")}
-            </button>
-          )}
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => onToggleExpand(task.id)}
-            className="theme-manage-button is-compact"
-          >
-            {expanded ? t("收起节点") : t("编辑节点")}
-          </button>
-        </div>
-      </div>
-
-      {expanded && (
-        <div className="mt-4 border-t border-(--hairline) pt-4">
-          <label className="surface-inset flex items-center gap-2 px-3 py-2">
-            <Search size={14} className="text-(--text-tertiary)" />
-            <input
-              value={nodeSearch}
-              onChange={(event) => onNodeSearch(event.target.value)}
-              placeholder={t("搜索节点名称 / UUID / 分组 / 地区")}
-              aria-label={t("搜索节点")}
-              className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-(--text-tertiary)"
-            />
-          </label>
-
-          <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {visibleClients.map((client) => {
-              const checked = assigned.includes(client.uuid);
-              const subtitle = [client.group, client.uuid].filter(Boolean).join(" · ");
-              return (
-                <label
-                  key={client.uuid}
-                  className={clsx(
-                    "flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 transition-colors",
-                    checked
-                      ? "border-(--border-strong) bg-[color-mix(in_srgb,var(--hover-bg)_72%,transparent)]"
-                      : "border-(--hairline) bg-transparent hover:bg-(--hover-bg)",
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={(event) => {
-                      const nextChecked = event.target.checked;
-                      onPatchBindings((prev) =>
-                        applyClientAssignment(prev, task.id, client.uuid, nextChecked),
-                      );
-                    }}
-                    className="mt-1 h-4 w-4 shrink-0 accent-(--accent-500)"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <Flag region={client.region} size={14} />
-                      <span className="truncate setting-subhead-title">
-                        {client.name}
-                      </span>
-                    </div>
-                    <div className="mt-1 setting-hint">
-                      {subtitle || client.region || t("未设置分组")}
-                    </div>
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </section>
-  );
-});
 
 type PremiumDetail = ReturnType<typeof calculateCostSummary>["details"][number];
 
@@ -1045,16 +755,15 @@ export function ThemeManage() {
     error: configError,
     refetch: refetchConfig,
   } = usePublicConfig();
-  const carrierNames = useCarrierNames();
+  const threeNetPanelCount = useThreeNetPanelCount();
+  const showThreeNetDetails = useShowThreeNetDetails();
   const [draft, setDraft] = useState<ThemeDraft>(() =>
     draftFromSettings(DEFAULT_THEME_SETTINGS),
   );
-  const [expandedTaskId, setExpandedTaskId] = useState<number | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
   const normalizedTab = tabParam === "ping" ? "card" : tabParam;
   const activeTab: ThemeTabId = isThemeTabId(normalizedTab) ? normalizedTab : DEFAULT_THEME_TAB;
-  const [nodeSearch, setNodeSearch] = useState("");
   const [premiumSearch, setPremiumSearch] = useState("");
   const [savedLocally, setSavedLocally] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -1083,17 +792,6 @@ export function ThemeManage() {
     <K extends keyof ThemeDraft>(key: K, value: ThemeDraft[K]) => {
       editVersionRef.current += 1;
       setDraft((prev) => (Object.is(prev[key], value) ? prev : { ...prev, [key]: value }));
-    },
-    [],
-  );
-
-  const patchBindings = useCallback(
-    (updater: (prev: HomepagePingTaskBindings) => HomepagePingTaskBindings) => {
-      editVersionRef.current += 1;
-      setDraft((prev) => ({
-        ...prev,
-        homepagePingBindings: updater(prev.homepagePingBindings),
-      }));
     },
     [],
   );
@@ -1156,12 +854,6 @@ export function ThemeManage() {
     },
     [setSearchParams],
   );
-
-  const toggleTaskExpanded = useCallback((taskId: number) => {
-    setExpandedTaskId((current) => (current === taskId ? null : taskId));
-    setNodeSearch("");
-  }, []);
-
 
   const patchPingLatencyThreshold = useCallback(
     (key: keyof PingLatencyThresholds, val: number) => {
@@ -1274,55 +966,6 @@ export function ThemeManage() {
     [draft.trafficSpectrumColors],
   );
 
-  const commitMultiPingTaskIds = useCallback(
-    (mutate: (prev: number[]) => number[]) => {
-      editVersionRef.current += 1;
-      setDraft((prev) => {
-        const homepageMultiPingTaskIds = normalizeHomepageMultiPingTaskIds(
-          mutate([...prev.homepageMultiPingTaskIds]),
-        );
-        return JSON.stringify(homepageMultiPingTaskIds) ===
-          JSON.stringify(prev.homepageMultiPingTaskIds)
-          ? prev
-          : { ...prev, homepageMultiPingTaskIds };
-      });
-    },
-    [],
-  );
-
-  const patchMultiPingTask = useCallback(
-    (slot: number, rawValue: string) => {
-      commitMultiPingTaskIds((ids) => {
-        if (rawValue === "") {
-          ids.splice(slot, 1);
-          return ids;
-        }
-        return assignHomepageMultiPingTask(ids, slot, Number(rawValue));
-      });
-    },
-    [commitMultiPingTaskIds],
-  );
-
-  const removeMultiPingTask = useCallback(
-    (slot: number) => {
-      commitMultiPingTaskIds((ids) => {
-        ids.splice(slot, 1);
-        return ids;
-      });
-    },
-    [commitMultiPingTaskIds],
-  );
-
-  const addMultiPingTask = useCallback(() => {
-    commitMultiPingTaskIds((ids) => {
-      const nextTask = sortedTasksRef.current.find((task) => !ids.includes(task.id));
-      if (nextTask) ids.push(nextTask.id);
-      return ids;
-    });
-  }, [commitMultiPingTaskIds]);
-
-  const pingTasks = useMemo(() => carrierPingTasks(carrierNames), [carrierNames]);
-
   const {
     data: adminClients,
     error: clientsError,
@@ -1354,19 +997,7 @@ export function ThemeManage() {
     setDraft(draftFromSettings(next));
   }, []);
 
-  const sortedTasks = useMemo(() => sortTasks(pingTasks ?? []), [pingTasks]);
-  const sortedTasksRef = useRef(sortedTasks);
-  sortedTasksRef.current = sortedTasks;
-
-  const multiPingSlotLimit = Math.min(
-    HOMEPAGE_MULTI_PING_MAX_COUNT,
-    Math.max(sortedTasks.length, HOMEPAGE_MULTI_PING_MIN_COUNT),
-  );
   const sortedClients = useMemo(() => sortClients(adminClients ?? []), [adminClients]);
-  const clientsById = useMemo(
-    () => new Map(sortedClients.map((client) => [client.uuid, client])),
-    [sortedClients],
-  );
 
   const availableGroups = useMemo(
     () => dedupeGroupLabels(sortedClients.map((client) => client.group)),
@@ -1384,10 +1015,6 @@ export function ThemeManage() {
     patch("homeGroupOrder", next);
   };
 
-  const visibleClients = useMemo(
-    () => filterClients(sortedClients, nodeSearch),
-    [nodeSearch, sortedClients],
-  );
   const filteredPremiumClients = useMemo(
     () => filterClients(sortedClients, premiumSearch),
     [premiumSearch, sortedClients],
@@ -1507,9 +1134,6 @@ export function ThemeManage() {
   );
   const draftCostRateApiUrlInvalid =
     draft.costRateApiUrl.trim() !== "" && !isCostRateApiUrlValid(draft.costRateApiUrl.trim());
-  const draftMultiPingInvalid =
-    draft.enableHomepageMultiPing &&
-    !isHomepageMultiPingConfigured(draft.homepageMultiPingTaskIds);
 
   const setRatingLabelDraft = useCallback((key: "bandwidth" | "asset", value: string) => {
     editVersionRef.current += 1;
@@ -1526,7 +1150,6 @@ export function ThemeManage() {
     const { ratingLabels, hiddenNodesText, costIgnoredText, ...rest } = draft;
     return {
       ...rest,
-      homepagePingBindings: pruneBindings(rest.homepagePingBindings),
       homeGroupOrder: normalizeHomeGroupOrder(rest.homeGroupOrder),
       homeRegionOrder: normalizeHomeRegionOrder(rest.homeRegionOrder),
       bandwidthRatingLabels: ratingLabels.bandwidth,
@@ -1558,22 +1181,6 @@ export function ThemeManage() {
     seedDrafts(sourceThemeSettings);
   }, [config, isDirty, sourceSignature, sourceThemeSettings, seedDrafts]);
 
-  const assignedTaskByClientUuid = useMemo(
-    () => invertBindings(draft.homepagePingBindings),
-    [draft.homepagePingBindings],
-  );
-
-  // 「已设 N 台」：只数节点表里还在的。绑定里留着删掉的节点 ID，直接加总会出现「11 / 5 台」
-  // （见 TaskBindingSection 的 existingAssigned）。节点表还没加载出来时先照绑定里存的数。
-  const assignedNodeCount = useMemo(() => {
-    if (clientsById.size === 0) return assignedTaskByClientUuid.size;
-    let count = 0;
-    for (const uuid of assignedTaskByClientUuid.keys()) {
-      if (clientsById.has(uuid)) count += 1;
-    }
-    return count;
-  }, [assignedTaskByClientUuid, clientsById]);
-
   const allLineOverrides = useAllPingLineOverrides();
   const localLineOverrideCount = Object.keys(allLineOverrides).length;
 
@@ -1582,7 +1189,7 @@ export function ThemeManage() {
     autoSaveRef.current = null;
     if (!config || editVersionRef.current === 0) return;
     if (draftSignature === sourceSignature) return;
-    if (draftCostRateApiUrlInvalid || draftMultiPingInvalid) return;
+    if (draftCostRateApiUrlInvalid) return;
     const save = () => {
       autoSaveRef.current = null;
       const changed = changedThemeSettings(draftThemeSettings, savedBaselineRef.current);
@@ -1597,7 +1204,6 @@ export function ThemeManage() {
   }, [
     config,
     draftCostRateApiUrlInvalid,
-    draftMultiPingInvalid,
     draftSignature,
     draftThemeSettings,
     sourceSignature,
@@ -1737,7 +1343,7 @@ export function ThemeManage() {
           )}
           <SiteSyncIndicator
             phase={siteSync.phase}
-            invalid={isDirty && (draftCostRateApiUrlInvalid || draftMultiPingInvalid)}
+            invalid={isDirty && draftCostRateApiUrlInvalid}
             waiting={draftAwaitingAutoSave}
             toSite={canSaveToSite}
             savedLocally={savedLocally}
@@ -1825,13 +1431,23 @@ export function ThemeManage() {
                 aside={<Layers size={16} />}
               >
                 <div className="flex flex-col gap-4">
-                  <ToggleRow
-                    field="showHomeOverview"
-                    title={t("监控总览")}
-                    desc={t("在首页顶部展示监控总览模块。")}
-                    checked={draft.showHomeOverview}
-                    onPatch={patch}
-                  />
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <ToggleRow
+                      field="showHomeOverview"
+                      title={t("监控总览")}
+                      desc={t("在首页顶部展示监控总览模块。")}
+                      checked={draft.showHomeOverview}
+                      onPatch={patch}
+                    />
+                    <ToggleRow
+                      field="showEarthGlobe"
+                      title={t("点阵地球")}
+                      desc={t("在首页监控总览旁展示 3D 点阵地球与节点地区标点。")}
+                      checked={draft.showEarthGlobe}
+                      onPatch={patch}
+                      disabled={!draft.showHomeOverview}
+                    />
+                  </div>
                   <div>
                     <span className="setting-subhead-title block">{t("指标卡")}</span>
                     <span className="setting-hint mt-1 mb-2 block">
@@ -2460,7 +2076,7 @@ export function ThemeManage() {
                 id="set-ping-mode"
                 kicker={t("延迟")}
                 title={t("网络延迟")}
-                description={t("设定延迟展示方式并为服务器指定线路。")}
+                description={t("设定延迟展示方式与图形风格，线路自动沿用 CF-Server-Monitor 后端配置。")}
                 aside={<Activity size={16} />}
               >
                 <div className="flex flex-col gap-4">
@@ -2509,109 +2125,29 @@ export function ThemeManage() {
                     </div>
                   </div>
 
-                  {draft.enableHomepageMultiPing ? (
-                    <div className="surface-inset flex flex-col gap-3 px-4 py-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="setting-subhead-title">{t("多线槽位")}</span>
-                          <p className="setting-hint mt-1">
-                            {t("卡片将依序展示各线路的实时延迟光柱。")}
-                          </p>
-                        </div>
-                        {draft.homepageMultiPingTaskIds.length < multiPingSlotLimit && (
-                          <button
-                            type="button"
-                            onClick={addMultiPingTask}
-                            className="theme-manage-button is-compact"
-                          >
-                            {t("+ 添加展示线路")}
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="grid gap-3 md:grid-cols-2">
-                        {draft.homepageMultiPingTaskIds.map((taskId, slot) => (
-                          <div
-                            key={slot}
-                            className="flex items-center justify-between gap-2 rounded-[10px] border border-(--hairline) px-3 py-2"
-                          >
-                            <span className="text-[12px] font-medium text-(--text-secondary)">
-                              {t("槽位 #{n}", { n: slot + 1 })}
-                            </span>
-                            <SettingSelect
-                              value={String(taskId)}
-                              onChange={(event) => patchMultiPingTask(slot, event.target.value)}
-                              wrapperClassName="flex-1"
-                            >
-                              {sortedTasks.map((task) => (
-                                <option key={task.id} value={task.id}>
-                                  {task.name || t("线路 #{id}", { id: task.id })}
-                                </option>
-                              ))}
-                            </SettingSelect>
-                            {draft.homepageMultiPingTaskIds.length > HOMEPAGE_MULTI_PING_MIN_COUNT && (
-                              <button
-                                type="button"
-                                onClick={() => removeMultiPingTask(slot)}
-                                className="theme-manage-button is-compact is-danger"
-                              >
-                                {t("删除")}
-                              </button>
-                            )}
-                          </div>
-                        ))}
-                      </div>
+                  <div className="surface-inset flex flex-col gap-2 px-4 py-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="setting-subhead-title">{t("线路来源")}</span>
+                      <span className="rounded-full border border-(--hairline) px-2.5 py-0.5 text-[11px] font-medium text-(--text-secondary)">
+                        {t("已沿用 CF-Server-Monitor")}
+                      </span>
                     </div>
-                  ) : (
-                    <div className="flex flex-col gap-4">
-                      <div className="surface-inset flex flex-col gap-2 px-4 py-3">
-                        <span className="setting-subhead-title">{t("默认线路")}</span>
-                        <SettingSelect
-                          value={String(draft.homepageDefaultPingTaskId)}
-                          onChange={(event) =>
-                            patch("homepageDefaultPingTaskId", Number(event.target.value))
-                          }
-                        >
-                          {sortedTasks.map((task) => (
-                            <option key={task.id} value={task.id}>
-                              {task.name || t("线路 #{id}", { id: task.id })}
-                            </option>
-                          ))}
-                        </SettingSelect>
-                        <span className="setting-hint">{t("未单独指派线路的服务器均显示此线路数据。")}</span>
-                      </div>
-
-                      <ToggleRow
-                        field="fakePingForUnbound"
-                        title={t("平滑占位")}
-                        desc={t("无探测数据时显示平滑占位，保持视觉整齐。")}
-                        checked={draft.fakePingForUnbound}
-                        onPatch={patch}
-                      />
-
-                      <div className="flex flex-col gap-3">
-                        <span className="setting-subhead-title">
-                          {t("专属线路 (已设 {n} 台)", { n: assignedNodeCount })}
-                        </span>
-                        {sortedTasks.map((task) => (
-                          <TaskBindingSection
-                            key={task.id}
-                            task={task}
-                            defaultTaskId={draft.homepageDefaultPingTaskId}
-                            assigned={draft.homepagePingBindings[String(task.id)] ?? EMPTY_ASSIGNED_CLIENTS}
-                            expanded={expandedTaskId === task.id}
-                            clientsById={clientsById}
-                            visibleClients={visibleClients}
-                            assignedTaskByClientUuid={assignedTaskByClientUuid}
-                            nodeSearch={nodeSearch}
-                            onNodeSearch={setNodeSearch}
-                            onToggleExpand={toggleTaskExpanded}
-                            onPatchBindings={patchBindings}
-                          />
-                        ))}
-                      </div>
+                    <p className="setting-hint">
+                      {t("探测线路、自定义名称、单机禁用状态以及条数上限（three_net_panel_count）均自动同步自 CF-Server-Monitor；关闭后台「首页显示节点详情」时自动切换为紧凑实时延迟标签。")}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-(--text-secondary)">
+                      <span className="rounded-lg border border-(--hairline) px-2.5 py-1">
+                        {threeNetPanelCount === 0
+                          ? t("当前条数上限：已隐藏（0 条）")
+                          : t("当前条数上限：{n} 条", { n: threeNetPanelCount })}
+                      </span>
+                      <span className="rounded-lg border border-(--hairline) px-2.5 py-1">
+                        {showThreeNetDetails
+                          ? t("首页节点详情：已开启")
+                          : t("首页节点详情：已关闭（紧凑实时延迟）")}
+                      </span>
                     </div>
-                  )}
+                  </div>
                 </div>
               </InstancePanel>
             {/* 面板 5: 状态光柱 */}

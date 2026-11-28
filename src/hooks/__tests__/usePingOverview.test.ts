@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPingBuckets,
+  filterEnabledPingLineOverrides,
   HOMEPAGE_PING_BUCKET_COUNT,
   buildPingOverviewItem,
+  resolveCfsmMultiPingTaskIds,
+  resolveCfsmSinglePingTaskId,
   resolveHomepagePingRequestMode,
   withLiveLatency,
 } from "@/hooks/usePingOverview";
@@ -462,5 +465,28 @@ describe("withLiveLatency", () => {
   it("值没变就返回原对象，不白白触发重渲染", () => {
     expect(withLiveLatency(item, live({ ct: 30 }), 1)).toBe(item);
     expect(withLiveLatency(item, null, 1)).toBe(item);
+  });
+});
+
+describe("CFSM line selection helpers", () => {
+  it("slices enabled lines by CFSM three_net_panel_count without padding disabled slots", () => {
+    const enabled = [2, 3, 5, 6];
+    expect(resolveCfsmMultiPingTaskIds(enabled, 3)).toEqual([2, 3, 5]);
+    expect(resolveCfsmMultiPingTaskIds(enabled, 4)).toBe(enabled);
+    expect(resolveCfsmMultiPingTaskIds(enabled, 8)).toBe(enabled);
+    expect(resolveCfsmMultiPingTaskIds(enabled, 0)).toEqual([]);
+    expect(resolveCfsmMultiPingTaskIds([], 3)).toEqual([]);
+  });
+
+  it("picks the first enabled CFSM line for single-line views", () => {
+    expect(resolveCfsmSinglePingTaskId([2, 5])).toBe(2);
+    expect(resolveCfsmSinglePingTaskId([])).toBeNull();
+  });
+
+  it("drops line overrides targeting carriers disabled in CFSM", () => {
+    const overrides = { "0": 1, "1": 5 };
+    expect(filterEnabledPingLineOverrides(overrides, [2, 3, 5])).toEqual({ "1": 5 });
+    expect(filterEnabledPingLineOverrides(overrides, [1, 5])).toBe(overrides);
+    expect(filterEnabledPingLineOverrides(overrides, [2, 3])).toEqual({});
   });
 });

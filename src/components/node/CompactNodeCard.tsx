@@ -27,6 +27,7 @@ import { supportsFineHover } from "@/utils/mediaQuery";
 import { formatHealthBucketTooltip } from "./pingBucketText";
 import { PingSparklineChart } from "./PingSparkline";
 import { resolveTouchBucketIndex, TOUCH_BUCKET_HOLD_MS } from "./touchBucketPick";
+import { LivePingChips } from "./LivePingChips";
 import { MultiPingStatus } from "./MultiPingStatus";
 import {
   formatCompactBillingCycle,
@@ -754,6 +755,9 @@ export const CompactNodeCard = memo(function CompactNodeCard({
     ping,
     pingBuckets,
     homepagePingLines,
+    livePingChips,
+    showLatencySection,
+    showThreeNetDetails,
     compactFooterTags: footerTags,
     subtitle,
     renewalPrice,
@@ -810,24 +814,31 @@ export const CompactNodeCard = memo(function CompactNodeCard({
         uptimeLabel={uptimeLabel}
         trafficHeatSpectrum={trafficHeatSpectrum}
       />
-      {homepagePingLines.length > 0 ? (
-        <MultiPingStatus
-          uuid={uuid}
-          lines={homepagePingLines}
-          density="compact"
-          className="compact-node-bottom"
-        />
-      ) : (
-        <CompactNodeHealth
-          ping={ping}
-          pingBuckets={pingBuckets}
-          latencyColor={latencyColor}
-          lossColor={lossColor}
-          hasRealHomepagePingBinding={hasRealHomepagePingBinding}
-          pingLoading={pingLoading}
-          pingError={pingError}
-        />
-      )}
+      {showLatencySection &&
+        (!showThreeNetDetails ? (
+          <LivePingChips
+            chips={livePingChips}
+            density="compact"
+            className="compact-node-bottom"
+          />
+        ) : homepagePingLines.length > 0 ? (
+          <MultiPingStatus
+            uuid={uuid}
+            lines={homepagePingLines}
+            density="compact"
+            className="compact-node-bottom"
+          />
+        ) : (
+          <CompactNodeHealth
+            ping={ping}
+            pingBuckets={pingBuckets}
+            latencyColor={latencyColor}
+            lossColor={lossColor}
+            hasRealHomepagePingBinding={hasRealHomepagePingBinding}
+            pingLoading={pingLoading}
+            pingError={pingError}
+          />
+        ))}
     </article>
   );
 });

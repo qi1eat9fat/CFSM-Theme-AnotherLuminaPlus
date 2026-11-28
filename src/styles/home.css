@@ -153,6 +153,19 @@
   box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.6);
 }
 
+@media (min-width: 900px) {
+  .mao-dashboard-hero.has-earth-globe {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(220px, 280px);
+    gap: 20px;
+    align-items: stretch;
+  }
+
+  .mao-dashboard-hero.has-earth-globe > .mao-hero-side {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (min-width: 1180px) {
   .mao-dashboard-hero {
     display: grid;
@@ -166,6 +179,92 @@
   .mao-dashboard-hero[data-stat-cards="1"] {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* 带点阵地球时在 1180px~1279px 保持「左侧总览 + 点阵地球」并排，集群状态通栏在下方避免挤压 */
+  .mao-dashboard-hero.has-earth-globe {
+    grid-template-columns: minmax(0, 1.35fr) minmax(220px, 280px);
+  }
+
+  .mao-dashboard-hero.has-earth-globe > .mao-hero-side {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1280px) {
+  .mao-dashboard-hero.has-earth-globe {
+    grid-template-columns: minmax(0, 1.38fr) minmax(230px, 290px) minmax(0, 0.96fr);
+    gap: 22px;
+  }
+
+  .mao-dashboard-hero.has-earth-globe > .mao-hero-side {
+    grid-column: auto;
+  }
+
+  .mao-dashboard-hero.has-earth-globe[data-stat-cards="0"],
+  .mao-dashboard-hero.has-earth-globe[data-stat-cards="1"] {
+    grid-template-columns: minmax(0, 1fr) minmax(230px, 280px);
+  }
+
+  .mao-dashboard-hero.has-earth-globe[data-stat-cards="0"] > .mao-hero-side,
+  .mao-dashboard-hero.has-earth-globe[data-stat-cards="1"] > .mao-hero-side {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 顶部独立点阵地球区域（无额外外框，与 komari-theme-Glassmorphism 视觉保持一致） */
+.mao-hero-globe {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.mao-earth-globe {
+  position: relative;
+  width: min(100%, 260px);
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
+@media (min-width: 1280px) {
+  .mao-earth-globe {
+    width: min(100%, 285px);
+  }
+}
+
+.mao-earth-globe-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  contain: layout paint;
+  /* 轻微模糊柔化点阵，抑制旋转时的摩尔纹 */
+  filter: blur(0.45px);
+}
+
+.mao-earth-globe-canvas:active {
+  cursor: grabbing;
+}
+
+.mao-earth-globe-flag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  pointer-events: none;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28);
+  transition: opacity 260ms ease;
+  will-change: transform, opacity;
 }
 
 .mao-dashboard-hero[data-stat-cards="0"] .mao-hero-header {

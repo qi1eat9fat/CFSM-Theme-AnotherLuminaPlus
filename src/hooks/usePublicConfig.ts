@@ -3,6 +3,7 @@ import { getPublic } from "@/services/api";
 import { readBootConfig } from "@/services/bootCache";
 import { DEFAULT_CARRIER_NAMES } from "@/services/cfsm/mappers";
 import type { CarrierNames, PublicConfig } from "@/types/cfsm";
+import { resolveThreeNetPanelCount } from "@/utils/themeSettings";
 
 export function usePublicConfig() {
   return useQuery<PublicConfig>({
@@ -47,4 +48,13 @@ export function useLatencyWindowMs(): number | undefined {
 export function useCarrierNames(): CarrierNames {
   const { data } = usePublicConfig();
   return data?.carrierNames ?? DEFAULT_CARRIER_NAMES;
+}
+
+/**
+ * CF-Server-Monitor 内置主题保存在 `theme_options.three_net_panel_count` 里的首页延迟展示条数上限：
+ * 默认 3，0 = 隐藏延迟面板，最多 8 条。
+ */
+export function useThreeNetPanelCount(): number {
+  const { data } = usePublicConfig();
+  return resolveThreeNetPanelCount(data?.theme_settings);
 }

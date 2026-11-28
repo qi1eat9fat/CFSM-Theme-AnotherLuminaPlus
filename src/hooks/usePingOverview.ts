@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useMinuteClock } from "@/hooks/useClock";
-import { useCarrierNames } from "@/hooks/usePublicConfig";
+import { useNodeMetrics } from "@/hooks/useNode";
+import { useCarrierNames, useThreeNetPanelCount } from "@/hooks/usePublicConfig";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import {
   getPingHistorySnapshot,
@@ -18,6 +19,7 @@ import {
   CARRIER_TASKS,
   CARRIER_TASK_BY_ID,
   DEFAULT_CARRIER_NAMES,
+  EMPTY_ENABLED_CARRIER_TASK_IDS,
   carrierTaskName,
   inferIntervalSeconds,
 } from "@/services/cfsm/mappers";
@@ -31,17 +33,14 @@ import type {
   PingOverviewItem,
 } from "@/types/cfsm";
 import {
+  EMPTY_PING_LINE_OVERRIDES,
   nodePingLineOverrides,
   resolveNodePingLineTaskIds,
   type PingLineOverrides,
   type PingLineOverridesByNode,
 } from "@/utils/pingLineOverrides";
 import { resolvePingSampleCounts } from "@/utils/pingMetrics";
-import {
-  invertHomepagePingTaskBindings,
-  resolveDefaultHomepagePingTaskId,
-  isHomepageMultiPingConfigured,
-} from "@/utils/pingTasks";
+import { isHomepageMultiPingConfigured } from "@/utils/pingTasks";
 import type { NodeViewMode } from "@/utils/themeSettings";
 
 /**
@@ -304,18 +303,50 @@ export function withLiveLatency(
 }
 
 /**
- * 节点在单线路模式下显示哪条线路：单独绑过就用绑的，否则用站点的「默认线路」设置
- * （`homepageDefaultPingTaskId`，站长没设过才是电信）。
+ * 根据节点在 CF-Server-Monitor 启用的线路列表与 `three_net_panel_count` 上限，
+ * 推导出多线模式的基础展示线路（按 CFSM 规范顺序截取前 N 条已启用线路，不补禁用空行）。
  */
-export function useSelectedTaskId(uuid: string): number {
-  const { homepagePingBindings, homepageDefaultPingTaskId } = useThemeSettings();
-  return useMemo(() => {
-    const byClient = invertHomepagePingTaskBindings(homepagePingBindings);
-    return (
-      byClient.get(uuid) ??
-      resolveDefaultHomepagePingTaskId(homepageDefaultPingTaskId)
-    );
-  }, [homepageDefaultPingTaskId, homepagePingBindings, uuid]);
+export function resolveCfsmMultiPingTaskIds(
+  enabledTaskIds: readonly number[],
+  panelCount: number,
+): readonly number[] {
+  if (panelCount <= 0 || enabledTaskIds.length === 0) return EMPTY_TASK_IDS;
+  if (enabledTaskIds.length <= panelCount) return enabledTaskIds;
+  return enabledTaskIds.slice(0, panelCount);
+}
+
+/** 单线模式下取该节点在 CF-Server-Monitor 启用的第一条线路；全部禁用时返回 null。 */
+export function resolveCfsmSinglePingTaskId(
+  enabledTaskIds: readonly number[],
+): number | null {
+  return enabledTaskIds[0] ?? null;
+}
+
+/** 过滤掉指向已被 CFSM 禁用线路的覆盖项，避免旧覆盖把已禁用的探测线路复活。 */
+export function filterEnabledPingLineOverrides(
+  overrides: PingLineOverrides,
+  enabledTaskIds: readonly number[],
+): PingLineOverrides {
+  if (overrides === EMPTY_PING_LINE_OVERRIDES) return EMPTY_PING_LINE_OVERRIDES;
+  if (enabledTaskIds.length === 0) return EMPTY_PING_LINE_OVERRIDES;
+  const enabledSet = new Set(enabledTaskIds);
+  const entries = Object.entries(overrides);
+  if (entries.every(([, taskId]) => enabledSet.has(taskId))) return overrides;
+  const next: Record<string, number> = {};
+  for (const [slot, taskId] of entries) {
+    if (enabledSet.has(taskId)) next[slot] = taskId;
+  }
+  return Object.keys(next).length > 0 ? next : EMPTY_PING_LINE_OVERRIDES;
+}
+
+/**
+ * 节点在单线路模式下显示哪条线路：直接沿用 CF-Server-Monitor 中该节点启用的第一条线路；
+ * 若所有线路均被禁用，返回 null。
+ */
+export function useSelectedTaskId(uuid: string): number | null {
+  const metrics = useNodeMetrics(uuid);
+  const enabledTaskIds = metrics?.enabledCarrierTaskIds ?? EMPTY_ENABLED_CARRIER_TASK_IDS;
+  return useMemo(() => resolveCfsmSinglePingTaskId(enabledTaskIds), [enabledTaskIds]);
 }
 
 /**
@@ -327,14 +358,15 @@ export function useHomepagePingOverview(_viewMode: NodeViewMode): void {
 }
 
 export function useNodePingOverview(uuid: string, enabled = true): PingOverviewItem {
-  const samples = usePingSamples(uuid, enabled);
   const taskId = useSelectedTaskId(uuid);
+  const active = enabled && taskId != null;
+  const samples = usePingSamples(uuid, active);
   return useMemo(
     () =>
-      enabled
+      active && taskId != null
         ? getCachedItem(uuid, taskId, samples)
         : EMPTY_PING,
-    [enabled, samples, taskId, uuid],
+    [active, samples, taskId, uuid],
   );
 }
 
@@ -371,25 +403,39 @@ export function useAllPingLineOverrides(): PingLineOverridesByNode {
   );
 }
 
+/** 这台节点按 CF-Server-Monitor 配置推导出的默认多线列表（不含访客/站点卡片换线覆盖）。 */
+export function useCfsmNodeBasePingTaskIds(uuid: string): readonly number[] {
+  const metrics = useNodeMetrics(uuid);
+  const enabledTaskIds = metrics?.enabledCarrierTaskIds ?? EMPTY_ENABLED_CARRIER_TASK_IDS;
+  const threeNetPanelCount = useThreeNetPanelCount();
+  return useMemo(
+    () => resolveCfsmMultiPingTaskIds(enabledTaskIds, threeNetPanelCount),
+    [enabledTaskIds, threeNetPanelCount],
+  );
+}
+
 /**
- * 多线路模式下这台节点实际显示哪几条线路，三层叠：站点的 `homepageMultiPingTaskIds` 打底 →
+ * 多线路模式下这台节点实际显示哪几条线路，三层叠：
+ * CF-Server-Monitor 启用的线路（按 `three_net_panel_count` 截取）打底 →
  * 站长存到后端的逐节点换线（`homepagePingLineOverrides`）→ 本机在卡片上换过的行
- * （`pingLineOverrideStore`）。取数（上面的 `useNodePingOverviewLines`）和卡片排行
- * （`useNodeCardModel`）必须共用这一份，否则会出现「行上写着电信、画的是联通」。
- * 条数仍由站点设置决定，只能换、不能加减。
+ * （`pingLineOverrideStore`）。禁用线路会自动从覆盖中滤除。
  */
 export function useNodeMultiPingTaskIds(uuid: string): readonly number[] {
-  const { homepageMultiPingTaskIds, homepagePingLineOverrides } = useThemeSettings();
+  const metrics = useNodeMetrics(uuid);
+  const enabledTaskIds = metrics?.enabledCarrierTaskIds ?? EMPTY_ENABLED_CARRIER_TASK_IDS;
+  const cfsmBase = useCfsmNodeBasePingTaskIds(uuid);
+  const { homepagePingLineOverrides } = useThemeSettings();
   const siteOverrides = nodePingLineOverrides(homepagePingLineOverrides, uuid);
   const localOverrides = useNodePingLineOverrides(uuid);
-  return useMemo(
-    () =>
-      resolveNodePingLineTaskIds(
-        resolveNodePingLineTaskIds(homepageMultiPingTaskIds, siteOverrides),
-        localOverrides,
-      ),
-    [homepageMultiPingTaskIds, localOverrides, siteOverrides],
-  );
+  return useMemo(() => {
+    if (cfsmBase.length === 0) return EMPTY_TASK_IDS;
+    const filteredSite = filterEnabledPingLineOverrides(siteOverrides, enabledTaskIds);
+    const filteredLocal = filterEnabledPingLineOverrides(localOverrides, enabledTaskIds);
+    return resolveNodePingLineTaskIds(
+      resolveNodePingLineTaskIds(cfsmBase, filteredSite),
+      filteredLocal,
+    );
+  }, [cfsmBase, enabledTaskIds, localOverrides, siteOverrides]);
 }
 
 const EMPTY_TASK_IDS: readonly number[] = [];
@@ -416,7 +462,14 @@ export function listAvailablePingTaskIds(
 }
 
 export function useAvailablePingTaskIds(uuid: string, enabled = true): readonly number[] {
-  return listAvailablePingTaskIds(usePingSamples(uuid, enabled));
+  const metrics = useNodeMetrics(uuid, enabled);
+  const enabledTaskIds = metrics?.enabledCarrierTaskIds ?? EMPTY_ENABLED_CARRIER_TASK_IDS;
+  const sampleTaskIds = listAvailablePingTaskIds(usePingSamples(uuid, enabled));
+  return useMemo(() => {
+    if (!enabled) return EMPTY_TASK_IDS;
+    if (enabledTaskIds.length > 0) return enabledTaskIds;
+    return sampleTaskIds;
+  }, [enabled, enabledTaskIds, sampleTaskIds]);
 }
 
 /**

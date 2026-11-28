@@ -202,6 +202,8 @@ export interface ResolvedThemeSettings {
   pingLossColors: PingLossColors;
   trafficSpectrumColors: TrafficSpectrumColors;
   showHomeOverview: boolean;
+  /** 首页监控总览旁的 3D 点阵地球。 */
+  showEarthGlobe: boolean;
   /** 顶部总览里的「资产概览」卡（把每月花多少钱亮给所有访客，单独给个开关）。 */
   showAssetOverview: boolean;
   /** 顶部总览里其余五张指标卡各自的开关：活跃连接、平均 CPU、内存用量、硬盘用量、最近重启。 */
@@ -272,6 +274,7 @@ export const DEFAULT_THEME_SETTINGS: ResolvedThemeSettings = {
   pingLossColors: DEFAULT_PING_LOSS_COLORS,
   trafficSpectrumColors: DEFAULT_TRAFFIC_SPECTRUM_COLORS,
   showHomeOverview: true,
+  showEarthGlobe: true,
   showAssetOverview: true,
   showConnectionsOverview: true,
   showCpuOverview: true,
@@ -319,6 +322,36 @@ function normalizeRenewalReminderDays(value: unknown): number {
   const parsed = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(parsed)) return DEFAULT_RENEWAL_REMINDER_DAYS;
   return Math.min(MAX_RENEWAL_REMINDER_DAYS, Math.max(0, Math.round(parsed)));
+}
+
+export const DEFAULT_THREE_NET_PANEL_COUNT = 3;
+export const MIN_THREE_NET_PANEL_COUNT = 0;
+export const MAX_THREE_NET_PANEL_COUNT = 8;
+
+/**
+ * 解析 CF-Server-Monitor 原生 `theme_options.three_net_panel_count`（0..8 的整数）。
+ * 未设置或非法值返回 undefined；调用方可据此判断是否显式配置过，或回退到默认值 3。
+ */
+export function parseThreeNetPanelCount(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === "" || typeof value === "boolean") {
+    return undefined;
+  }
+  const parsed = Number(value);
+  return Number.isInteger(parsed) &&
+    parsed >= MIN_THREE_NET_PANEL_COUNT &&
+    parsed <= MAX_THREE_NET_PANEL_COUNT
+    ? parsed
+    : undefined;
+}
+
+/**
+ * 读取 CF-Server-Monitor 首页延迟面板显示条数上限（默认 3，0 表示隐藏面板，最大 8）。
+ * 与 CF-Server-Monitor 内置主题 `getThreeNetPanelCount` 同口径。
+ */
+export function resolveThreeNetPanelCount(
+  options: Record<string, unknown> | null | undefined,
+): number {
+  return parseThreeNetPanelCount(options?.three_net_panel_count) ?? DEFAULT_THREE_NET_PANEL_COUNT;
 }
 
 export function isAppearance(value: unknown): value is Appearance {
@@ -590,6 +623,7 @@ export function normalizeThemeSettings(
     pingLossColors: normalizePingLossColors(settings?.pingLossColors),
     trafficSpectrumColors: normalizeTrafficSpectrumColors(settings?.trafficSpectrumColors),
     showHomeOverview: enabledUnlessFalse(settings?.showHomeOverview),
+    showEarthGlobe: enabledUnlessFalse(settings?.showEarthGlobe),
     showAssetOverview: enabledUnlessFalse(settings?.showAssetOverview),
     showConnectionsOverview: enabledUnlessFalse(settings?.showConnectionsOverview),
     showCpuOverview: enabledUnlessFalse(settings?.showCpuOverview),

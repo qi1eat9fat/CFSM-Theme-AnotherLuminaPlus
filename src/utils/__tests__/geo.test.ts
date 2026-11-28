@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getCountryCodeFromRegion, getDisplayRegionCode } from "@/utils/geo";
+import {
+  buildRegionGlobeClusters,
+  getCoordByCountryCode,
+  getCountryCodeFromRegion,
+  getDisplayRegionCode,
+} from "@/utils/geo";
 
 describe("getCountryCodeFromRegion", () => {
   it("decodes flag emoji to an ISO code", () => {
@@ -46,5 +51,33 @@ describe("getCountryCodeFromRegion", () => {
   it("still resolves a valid embedded code, even after a stray token", () => {
     expect(getCountryCodeFromRegion("SE Stockholm")).toBe("SE");
     expect(getCountryCodeFromRegion("GO HK")).toBe("HK");
+  });
+});
+
+describe("buildRegionGlobeClusters", () => {
+  it("deduplicates node regions into coordinate clusters sorted by node count", () => {
+    const clusters = buildRegionGlobeClusters([
+      "🇯🇵 Tokyo",
+      "JP",
+      "🇺🇸 Los Angeles",
+      "Hong Kong",
+      "unknown-place",
+      null,
+      "JP Osaka",
+    ]);
+
+    expect(clusters.map((item) => [item.code, item.count])).toEqual([
+      ["JP", 3],
+      ["HK", 1],
+      ["US", 1],
+    ]);
+    expect(clusters[0]?.coord).toEqual(getCoordByCountryCode("JP"));
+  });
+
+  it("resolves case-insensitive country coordinates and returns null for unknown codes", () => {
+    expect(getCoordByCountryCode("cn")).toEqual([35.8617, 104.1954]);
+    expect(getCoordByCountryCode("EU")).not.toBeNull();
+    expect(getCoordByCountryCode("XX")).toBeNull();
+    expect(getCoordByCountryCode(null)).toBeNull();
   });
 });

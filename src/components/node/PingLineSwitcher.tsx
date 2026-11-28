@@ -11,12 +11,19 @@ import {
 import { createPortal } from "react-dom";
 import { Check, RotateCcw } from "lucide-react";
 import {
+  filterEnabledPingLineOverrides,
   useAvailablePingTaskIds,
+  useCfsmNodeBasePingTaskIds,
   useNodePingLineOverrides,
 } from "@/hooks/usePingOverview";
+import { useNodeMetrics } from "@/hooks/useNode";
 import { useCarrierNames } from "@/hooks/usePublicConfig";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
-import { CARRIER_TASKS, carrierTaskName } from "@/services/cfsm/mappers";
+import {
+  CARRIER_TASKS,
+  EMPTY_ENABLED_CARRIER_TASK_IDS,
+  carrierTaskName,
+} from "@/services/cfsm/mappers";
 import { setPingLineOverrides } from "@/services/pingLineOverrideStore";
 import {
   EMPTY_PING_LINE_OVERRIDES,
@@ -103,19 +110,26 @@ function PingLineMenu({
   onClose: (restoreFocus: boolean) => void;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const { homepageMultiPingTaskIds, homepagePingLineOverrides } = useThemeSettings();
-  const overrides = useNodePingLineOverrides(uuid);
+  const { homepagePingLineOverrides } = useThemeSettings();
+  const metrics = useNodeMetrics(uuid);
+  const enabledTaskIds = metrics?.enabledCarrierTaskIds ?? EMPTY_ENABLED_CARRIER_TASK_IDS;
+  const cfsmBase = useCfsmNodeBasePingTaskIds(uuid);
+  const overrides = filterEnabledPingLineOverrides(
+    useNodePingLineOverrides(uuid),
+    enabledTaskIds,
+  );
   const available = useAvailablePingTaskIds(uuid);
   const carrierNames = useCarrierNames();
-  // 这台节点的「默认」= 站点线路表 + 站长存到后端的逐节点换线；本机换的行相对它记，「恢复默认」也回到它。
-  const nodeDefault = resolveNodePingLineTaskIds(
-    homepageMultiPingTaskIds,
+  // 这台节点的「默认」= CF-Server-Monitor 启用的线路（按 three_net_panel_count 截取）+
+  // 站长存到后端的逐节点换线；本机换的行相对它记，「恢复默认」也回到它。
+  const siteOverrides = filterEnabledPingLineOverrides(
     nodePingLineOverrides(homepagePingLineOverrides, uuid),
+    enabledTaskIds,
   );
+  const nodeDefault = resolveNodePingLineTaskIds(cfsmBase, siteOverrides);
   const displayed = resolveNodePingLineTaskIds(nodeDefault, overrides);
   const currentTaskId = displayed[slot];
-  // 有数据的线路才列（后端对没配探测目标的槽位下发 false，换过去只会是一行「无样本」）；
-  // 正在显示的几条哪怕暂时没数据也列上，否则找不到当前选中项，也没法把它换回来。
+  // 仅列 CFSM 已启用的线路（以及正在显示的几条），禁用的线路不出现在切换菜单里。
   const options = CARRIER_TASKS.filter(
     (task) => available.includes(task.id) || displayed.includes(task.id),
   ).map((task) => task.id);

@@ -4,7 +4,9 @@ import {
   carrierPingTasks,
   carrierTaskName,
   DEFAULT_CARRIER_NAMES,
+  EMPTY_ENABLED_CARRIER_TASK_IDS,
   resolveCarrierNames,
+  resolveEnabledCarrierTaskIds,
   parseLatencyWindow,
   PING_TIMEOUT_VALUE,
   historyRowToLoadRecord,
@@ -264,10 +266,101 @@ describe("mergeServerPatch", () => {
     expect(merged.ping_ct).toBeNull();
   });
 
-  it("normalises the four extra lines too, so a repeated `false` does not churn a new object", () => {
+  it("preserves `false` for disabled probes without churning a new object on repeated patches", () => {
     const once = mergeServerPatch(server(), { ping_node_1: false, loss_node_1: false }, NOW + 1_000);
-    expect(once.ping_node_1).toBeNull();
+    expect(once.ping_node_1).toBe(false);
+    expect(once.loss_node_1).toBe(false);
     expect(mergeServerPatch(once, { ping_node_1: false, loss_node_1: false }, NOW + 1_000)).toBe(once);
+  });
+});
+
+describe("resolveEnabledCarrierTaskIds", () => {
+  it("skips lines disabled with false and preserves CFSM canonical order", () => {
+    const ids = resolveEnabledCarrierTaskIds(
+      server({
+        ping_ct: false,
+        loss_ct: false,
+        ping_cu: 25,
+        loss_cu: 0,
+        ping_cm: null,
+        loss_cm: 100,
+        ping_bd: false,
+        loss_bd: false,
+        ping_node_1: 18,
+        loss_node_1: 0,
+        ping_node_2: false,
+        loss_node_2: false,
+        ping_node_3: false,
+        loss_node_3: false,
+        ping_node_4: false,
+        loss_node_4: false,
+      }),
+    );
+
+    expect(ids).toEqual([2, 3, 5]);
+  });
+
+  it("falls back to the latest latency window point when scalar probe fields are omitted", () => {
+    const ids = resolveEnabledCarrierTaskIds(
+      server({
+        ping_ct: undefined,
+        loss_ct: undefined,
+        ping_cu: undefined,
+        loss_cu: undefined,
+        ping_cm: undefined,
+        loss_cm: undefined,
+        ping_bd: undefined,
+        loss_bd: undefined,
+        loss: [
+          {
+            ts: NOW,
+            ct: false,
+            cu: 0,
+            cm: null,
+            bd: false,
+            node_1: 5,
+            node_2: false,
+            node_3: false,
+            node_4: false,
+          },
+        ],
+      }),
+    );
+
+    expect(ids).toEqual([2, 3, 5]);
+  });
+
+  it("omits extra node_1..4 slots on older backends that never emit them", () => {
+    expect(resolveEnabledCarrierTaskIds(server())).toEqual([1, 2, 3, 4]);
+  });
+
+  it("returns the shared empty list when all 8 slots are disabled", () => {
+    const disabledAll = server({
+      ping_ct: false,
+      loss_ct: false,
+      ping_cu: false,
+      loss_cu: false,
+      ping_cm: false,
+      loss_cm: false,
+      ping_bd: false,
+      loss_bd: false,
+      ping_node_1: false,
+      loss_node_1: false,
+      ping_node_2: false,
+      loss_node_2: false,
+      ping_node_3: false,
+      loss_node_3: false,
+      ping_node_4: false,
+      loss_node_4: false,
+    });
+    expect(resolveEnabledCarrierTaskIds(disabledAll)).toBe(EMPTY_ENABLED_CARRIER_TASK_IDS);
+  });
+
+  it("reuses previous enabledCarrierTaskIds reference in toNodeMetrics when unchanged", () => {
+    const s = server({ ping_ct: false, loss_ct: false, ping_cu: 22, loss_cu: 0 });
+    const first = toNodeMetrics(s, NOW);
+    const second = toNodeMetrics(s, NOW + 1_000, first);
+    expect(second.enabledCarrierTaskIds).toBe(first.enabledCarrierTaskIds);
   });
 });
 

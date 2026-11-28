@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   changedThemeSettings,
   normalizeThemeSettings,
+  parseThreeNetPanelCount,
   resolveThemeSettings,
+  resolveThreeNetPanelCount,
 } from "@/utils/themeSettings";
 
 describe("normalizeThemeSettings", () => {
@@ -21,6 +23,11 @@ describe("normalizeThemeSettings", () => {
     expect(normalizeThemeSettings({ mobileNodeViewMode: "list" }).mobileNodeViewMode).toBe(
       "compact",
     );
+  });
+
+  it("defaults showHomeOverview and showEarthGlobe to true unless explicitly disabled", () => {
+    expect(normalizeThemeSettings({}).showEarthGlobe).toBe(true);
+    expect(normalizeThemeSettings({ showEarthGlobe: false }).showEarthGlobe).toBe(false);
   });
 
   it("defaults overview ratings on unless explicitly disabled, while asset rating defaults to false", () => {
@@ -197,5 +204,23 @@ describe("homepage ping style", () => {
       normalizeThemeSettings({ homepagePingStyle: "wave" } as unknown as Parameters<typeof normalizeThemeSettings>[0])
         .homepagePingStyle,
     ).toBe("bars");
+  });
+});
+
+describe("three_net_panel_count (CF-Server-Monitor)", () => {
+  it("defaults to 3 when unset or invalid and accepts integer 0..8", () => {
+    expect(resolveThreeNetPanelCount(undefined)).toBe(3);
+    expect(resolveThreeNetPanelCount({})).toBe(3);
+    expect(resolveThreeNetPanelCount({ three_net_panel_count: 0 })).toBe(0);
+    expect(resolveThreeNetPanelCount({ three_net_panel_count: 5 })).toBe(5);
+    expect(resolveThreeNetPanelCount({ three_net_panel_count: "8" })).toBe(8);
+    expect(resolveThreeNetPanelCount({ three_net_panel_count: "" })).toBe(3);
+    expect(resolveThreeNetPanelCount({ three_net_panel_count: null })).toBe(3);
+    expect(resolveThreeNetPanelCount({ three_net_panel_count: false })).toBe(3);
+    expect(resolveThreeNetPanelCount({ three_net_panel_count: 9 })).toBe(3);
+    expect(resolveThreeNetPanelCount({ three_net_panel_count: -1 })).toBe(3);
+    expect(resolveThreeNetPanelCount({ three_net_panel_count: 2.5 })).toBe(3);
+    expect(parseThreeNetPanelCount(undefined)).toBeUndefined();
+    expect(parseThreeNetPanelCount(0)).toBe(0);
   });
 });

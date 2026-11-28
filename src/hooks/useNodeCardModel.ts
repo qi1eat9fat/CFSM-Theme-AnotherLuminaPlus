@@ -13,9 +13,26 @@ import {
 } from "@/hooks/usePingOverview";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { usePriceVisibility } from "@/hooks/usePriceVisibility";
-import { carrierTaskName } from "@/services/cfsm/mappers";
-import { useCarrierNames, useLatencyWindowMs } from "@/hooks/usePublicConfig";
-import type { HomepagePingDisplayLine, HomepagePingLine } from "@/types/cfsm";
+import {
+  CARRIER_TASK_BY_ID,
+  EMPTY_ENABLED_CARRIER_TASK_IDS,
+  PING_TIMEOUT_VALUE,
+  carrierTaskName,
+} from "@/services/cfsm/mappers";
+import {
+  useCarrierNames,
+  useLatencyWindowMs,
+  useThreeNetPanelCount,
+} from "@/hooks/usePublicConfig";
+import {
+  CARRIER_LOSS_KEYS,
+  type CarrierNames,
+  type CarrierPingSnapshot,
+  type HomepagePingDisplayLine,
+  type HomepagePingLine,
+  type PingLatencyColors,
+  type PingLatencyThresholds,
+} from "@/types/cfsm";
 import { formatRenewalPrice } from "@/utils/billing";
 import { getExpireTextColor } from "@/utils/expireStatus";
 import {
@@ -33,10 +50,69 @@ import {
 } from "@/utils/metricTone";
 import { resolveTrafficUsage, trafficTypeLabel, type TrafficDisplay } from "@/utils/traffic";
 import { resolveOsInfo } from "@/components/ui/OsLogo";
-import {
-  hasHomepagePingTaskBinding,
-  isHomepageMultiPingConfigured,
-} from "@/utils/pingTasks";
+
+const COMPACT_LIVE_PING_MAX_COUNT = 4;
+
+export interface LivePingChip {
+  taskId: number;
+  taskName: string;
+  /** 有效延迟 (ms)，无数据时为 null（超时看 isTimeout）。 */
+  value: number | null;
+  /** 当前实时丢包率 (%)，缺失时为 null。 */
+  loss: number | null;
+  color: string;
+  isTimeout: boolean;
+}
+
+const EMPTY_LIVE_PING_CHIPS: LivePingChip[] = [];
+
+/**
+ * 后端关闭「首页显示节点详情（show_three_net_details）」时的紧凑实时延迟标签，
+ * 与 CF-Server-Monitor 原生 `ServerLatencyPanel.vue` 一致（按规范顺序取最多 4 条已启用线路）。
+ */
+export function buildLivePingChips({
+  enabledTaskIds,
+  ping,
+  online,
+  carrierNames,
+  latencyThresholds,
+  latencyColors,
+  maxCount = COMPACT_LIVE_PING_MAX_COUNT,
+}: {
+  enabledTaskIds: readonly number[];
+  ping: CarrierPingSnapshot | null;
+  online: boolean | null;
+  carrierNames: CarrierNames;
+  latencyThresholds: PingLatencyThresholds;
+  latencyColors: PingLatencyColors;
+  maxCount?: number;
+}): LivePingChip[] {
+  if (maxCount <= 0 || enabledTaskIds.length === 0) return EMPTY_LIVE_PING_CHIPS;
+  const chips: LivePingChip[] = [];
+  for (const taskId of enabledTaskIds) {
+    if (chips.length >= maxCount) break;
+    const task = CARRIER_TASK_BY_ID.get(taskId);
+    if (!task) continue;
+    const rawPing = online === true && ping ? ping[task.key] : null;
+    const rawLoss = online === true && ping ? ping[CARRIER_LOSS_KEYS[task.key]] : null;
+    const isTimeout = rawPing === PING_TIMEOUT_VALUE;
+    const value = rawPing != null && rawPing >= 0 ? rawPing : null;
+    const color = isTimeout
+      ? latencyColors.critical
+      : value != null
+        ? resolveCustomLatencyColor(value, latencyThresholds, latencyColors)
+        : "var(--text-tertiary)";
+    chips.push({
+      taskId,
+      taskName: carrierTaskName(taskId, carrierNames),
+      value,
+      loss: rawLoss,
+      color,
+      isTimeout,
+    });
+  }
+  return chips;
+}
 
 interface NodeCardModelOptions {
   pingBucketCount?: number;
@@ -63,32 +139,43 @@ export function useNodeCardModel(
   const {
     showCardGroup,
     showCardPrice,
-    homepagePingBindings,
     enableHomepageMultiPing,
-    homepageMultiPingTaskIds,
     pingLatencyThresholds,
     pingLatencyColors,
     pingLossThresholds,
     pingLossColors,
   } = useThemeSettings();
   const { isPriceVisible } = usePriceVisibility();
-  // 后端关掉「输出首页详细 ping/loss」时那三条线一条数据都没有，直接回退单线路，
-  // 免得画出三条空线（口径见 useShowThreeNetDetails）。
+  // 沿用 CF-Server-Monitor 后端配置：
+  // 1. `sysConfig.show_three_net_details` 控制是否渲染历史柱/曲线（关闭时改为紧凑实时延迟标签）；
+  // 2. `theme_options.three_net_panel_count` 控制面板条数上限（0 = 隐藏延迟区域，默认 3）；
+  // 3. 每台节点实际启用的线路来自后端三态字段（false = 禁用，自动跳过）。
   const showThreeNetDetails = useShowThreeNetDetails();
+  const threeNetPanelCount = useThreeNetPanelCount();
+  const enabledCarrierTaskIds =
+    metrics?.enabledCarrierTaskIds ?? EMPTY_ENABLED_CARRIER_TASK_IDS;
+  const showLatencySection = threeNetPanelCount > 0 && enabledCarrierTaskIds.length > 0;
+  // 行序按这台节点实际显示的线路排：CFSM 启用线路（截到 three_net_panel_count）打底，
+  // 站点/本机在卡片上换过的行盖上去（PingLineSwitcher），和 useNodePingOverviewLines 共用一份。
+  const nodeMultiPingTaskIds = useNodeMultiPingTaskIds(uuid);
   const multiPingActive =
     includeMultiPing &&
     showThreeNetDetails &&
     enableHomepageMultiPing &&
-    // 条数不再写死三条：选 1~8 条都算开着，选 0 条才回退单线路。
-    isHomepageMultiPingConfigured(homepageMultiPingTaskIds);
-  const windowPing = useNodePingOverview(uuid, !multiPingActive);
+    showLatencySection &&
+    nodeMultiPingTaskIds.length > 0;
+  const singlePingActive = showThreeNetDetails && showLatencySection && !multiPingActive;
+  const windowPing = useNodePingOverview(uuid, singlePingActive);
   const windowPingLines = useNodePingOverviewLines(uuid, multiPingActive);
   // 柱子来自后端窗口，数字用 WS 的实时值补一下 —— 理由见 `withLiveLatency`。
   // `metrics.ping` 在值没变时会沿用同一个对象，可以直接进依赖数组。
   const livePing = metrics?.online === true ? metrics.ping : null;
   const selectedTaskId = useSelectedTaskId(uuid);
   const realPing = useMemo(
-    () => withLiveLatency(windowPing, livePing, selectedTaskId),
+    () =>
+      selectedTaskId != null
+        ? withLiveLatency(windowPing, livePing, selectedTaskId)
+        : windowPing,
     [livePing, selectedTaskId, windowPing],
   );
   const realPingLines = useMemo<HomepagePingLine[]>(
@@ -100,11 +187,7 @@ export function useNodeCardModel(
       })),
     [livePing, windowPingLines],
   );
-  const hasRealHomepagePingBinding = useMemo(
-    () =>
-      multiPingActive || hasHomepagePingTaskBinding(uuid, homepagePingBindings),
-    [homepagePingBindings, multiPingActive, uuid],
-  );
+  const hasRealHomepagePingBinding = multiPingActive || (showLatencySection && selectedTaskId != null);
   const now = useHourlyClock();
   const ping = realPing;
   // 状态跟随每条任务数据进入 Store,不再订阅全局 isRefreshing。这样后台轮询开始/结束
@@ -130,19 +213,14 @@ export function useNodeCardModel(
   const pingBuckets = usePingBuckets(
     ping,
     pingBucketCount,
-    !multiPingActive,
+    singlePingActive,
     offlineSince,
     latencyWindowMs,
   );
   // 与 usePingBuckets 同理:窗口按分钟前移,不依赖数据刷新才滑动。
   const bucketNow = useMinuteClock(multiPingActive);
-  // 行序按这台节点实际显示的线路排：站点设置打底、访客在卡片上换过的行盖上去（PingLineSwitcher），
-  // 和 useNodePingOverviewLines 取数用的是同一份。
-  const nodeMultiPingTaskIds = useNodeMultiPingTaskIds(uuid);
   const homepagePingLines = useMemo<HomepagePingDisplayLine[]>(() => {
-    if (
-      !multiPingActive
-    ) {
+    if (!multiPingActive) {
       return [];
     }
     return nodeMultiPingTaskIds.map((taskId) => {
@@ -183,6 +261,29 @@ export function useNodeCardModel(
     pingBucketCount,
     realPingLines,
     uuid,
+  ]);
+
+  const livePingChips = useMemo<LivePingChip[]>(() => {
+    if (showThreeNetDetails || !showLatencySection) return EMPTY_LIVE_PING_CHIPS;
+    return buildLivePingChips({
+      enabledTaskIds: enabledCarrierTaskIds,
+      ping: metrics?.ping ?? null,
+      online: metrics?.online ?? null,
+      carrierNames,
+      latencyThresholds: pingLatencyThresholds,
+      latencyColors: pingLatencyColors,
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 线路默认名按界面语言生成，切语言要重算
+  }, [
+    carrierNames,
+    enabledCarrierTaskIds,
+    lang,
+    metrics?.online,
+    metrics?.ping,
+    pingLatencyColors,
+    pingLatencyThresholds,
+    showLatencySection,
+    showThreeNetDetails,
   ]);
 
   const metaModel = useMemo(() => {
@@ -264,6 +365,9 @@ export function useNodeCardModel(
         ping,
         pingBuckets,
         homepagePingLines,
+        livePingChips,
+        showLatencySection,
+        showThreeNetDetails,
       };
     }
 
@@ -299,6 +403,9 @@ export function useNodeCardModel(
       ping,
       pingBuckets,
       homepagePingLines,
+      livePingChips,
+      showLatencySection,
+      showThreeNetDetails,
       traffic,
       ...metaModel,
       ...pingModel,
@@ -311,12 +418,15 @@ export function useNodeCardModel(
     };
   }, [
     homepagePingLines,
+    livePingChips,
     meta,
     metrics,
     metaModel,
     pingModel,
     ping,
     pingBuckets,
+    showLatencySection,
+    showThreeNetDetails,
     trafficTrend,
   ]);
 }

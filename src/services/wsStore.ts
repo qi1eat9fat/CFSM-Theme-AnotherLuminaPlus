@@ -304,6 +304,7 @@ function shallowEqualMetrics(a: NodeMetrics, b: NodeMetrics) {
     a.gpuName === b.gpuName &&
     a.diskIo === b.diskIo &&
     a.ping === b.ping &&
+    a.enabledCarrierTaskIds === b.enabledCarrierTaskIds &&
     a.updatedAt === b.updatedAt
   );
 }

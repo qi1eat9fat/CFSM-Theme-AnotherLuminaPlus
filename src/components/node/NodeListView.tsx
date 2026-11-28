@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, CircleDollarSign } from "lucide-react";
 import { clsx } from "clsx";
 import { Flag } from "@/components/ui/Flag";
 import { OsLogo } from "@/components/ui/OsLogo";
-import { useNodeCardModel } from "@/hooks/useNodeCardModel";
+import { useNodeCardModel, type LivePingChip } from "@/hooks/useNodeCardModel";
 import { usePreferences } from "@/hooks/usePreferences";
 import { useMetricColorsVersion } from "@/hooks/useMetricColors";
 import { formatBytes } from "@/utils/format";
@@ -237,6 +237,51 @@ function ListLatency({
   );
 }
 
+function ListCompactLatency({ chips }: { chips: LivePingChip[] }) {
+  const primary = chips[0];
+  if (!primary) {
+    return (
+      <div className="node-list-latency" data-ping-state="unconfigured">
+        <span className="node-list-latency-value tabular" style={{ color: "var(--text-tertiary)" }}>
+          —
+        </span>
+      </div>
+    );
+  }
+  const summary = chips
+    .map((chip) => {
+      const value = chip.isTimeout
+        ? t("超时")
+        : chip.value != null
+          ? `${Math.round(chip.value)}ms`
+          : "—";
+      return `${chip.taskName} ${value}`;
+    })
+    .join(" · ");
+  return (
+    <div
+      className="node-list-latency is-live-only"
+      data-ping-state="ready"
+      title={summary}
+      aria-label={t("网络延迟 {value}", { value: summary })}
+    >
+      <span className="node-list-latency-value tabular" style={{ color: primary.color }}>
+        {primary.isTimeout ? (
+          t("超时")
+        ) : primary.value != null ? (
+          <>
+            {Math.round(primary.value)}
+            <small>ms</small>
+          </>
+        ) : (
+          "—"
+        )}
+      </span>
+      <span className="node-list-latency-tag">{primary.taskName}</span>
+    </div>
+  );
+}
+
 const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
   useLang();
   const { resolvedAppearance } = usePreferences();
@@ -255,6 +300,9 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
     traffic,
     ping,
     pingBuckets,
+    livePingChips,
+    showLatencySection,
+    showThreeNetDetails,
     footerTags,
     expire,
     expireColor,
@@ -390,15 +438,32 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
       </div>
 
       <div className="node-list-cell col-net">
-        <ListLatency
-          latency={ping.lastValue}
-          loadState={ping.loadState}
-          hasRealHomepagePingBinding={hasRealHomepagePingBinding}
-          pingIsAssigned={ping.isAssigned}
-          latencyColor={latencyColor}
-          buckets={pingBuckets}
-          redrawKey={redrawKey}
-        />
+        {!showLatencySection ? (
+          <div
+            className="node-list-latency"
+            data-ping-state="unconfigured"
+            title={t("未配置首页 Ping")}
+          >
+            <span
+              className="node-list-latency-value tabular"
+              style={{ color: "var(--text-tertiary)" }}
+            >
+              —
+            </span>
+          </div>
+        ) : !showThreeNetDetails ? (
+          <ListCompactLatency chips={livePingChips} />
+        ) : (
+          <ListLatency
+            latency={ping.lastValue}
+            loadState={ping.loadState}
+            hasRealHomepagePingBinding={hasRealHomepagePingBinding}
+            pingIsAssigned={ping.isAssigned}
+            latencyColor={latencyColor}
+            buckets={pingBuckets}
+            redrawKey={redrawKey}
+          />
+        )}
       </div>
 
       <div className="node-list-cell col-life node-list-stack">

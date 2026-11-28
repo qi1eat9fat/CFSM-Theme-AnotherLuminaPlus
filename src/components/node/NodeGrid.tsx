@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -66,7 +66,12 @@ import { RenewalReminder } from "./RenewalReminder";
 import type { NodeViewMode, ClusterOverviewMode, MatrixColorTheme, MatrixBootEffect } from "@/utils/themeSettings";
 import { getRenewalReminders, type RenewalReminderSource } from "@/utils/renewalReminder";
 import { DiaTextReveal } from "@/components/ui/DiaTextReveal";
+import { safeLazy } from "@/utils/safeLazy";
 import { t, useLang } from "@/i18n";
+
+const DotMatrixGlobe = safeLazy(() =>
+  import("./DotMatrixGlobe").then((module) => ({ default: module.DotMatrixGlobe })),
+);
 
 // 卡片视图网格密度；列表档由独立组件布局。
 const GRID_LAYOUT: Record<NodeViewMode, { className: string; minColumnWidth: number }> = {
@@ -232,6 +237,7 @@ function HomeOverviewCards({
   assetRatingLabels,
   showDetailButton,
   showAssetCard,
+  showEarthGlobe,
   metricCards,
   renewalReminderDays,
   renewalNodes,
@@ -258,6 +264,7 @@ function HomeOverviewCards({
   assetRatingLabels: string;
   showDetailButton: boolean;
   showAssetCard: boolean;
+  showEarthGlobe: boolean;
   /** 资产总值以外五张指标卡各自显示与否（设置页「首页 → 总览 → 指标卡」）。 */
   metricCards: OverviewMetricCards;
   renewalReminderDays: number;
@@ -275,6 +282,10 @@ function HomeOverviewCards({
 }) {
   const queryClient = useQueryClient();
   const [renewalPopoverOpen, setRenewalPopoverOpen] = useState(false);
+  const [globeUnavailable, setGlobeUnavailable] = useState(false);
+  const handleGlobeUnavailable = useCallback(() => setGlobeUnavailable(true), []);
+  const renderEarthGlobe = showEarthGlobe && !globeUnavailable;
+  const globeRegions = useMemo(() => visibleNodes.map((node) => node.region), [visibleNodes]);
   const statCardCount =
     Object.values(metricCards).filter(Boolean).length + (showAssetCard ? 1 : 0);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -364,7 +375,11 @@ function HomeOverviewCards({
 
   return (
     <section
-      className={`mao-dashboard-hero home-overview${dense ? " is-dense" : ""}`}
+      className={clsx(
+        "mao-dashboard-hero home-overview",
+        dense && "is-dense",
+        renderEarthGlobe && "has-earth-globe",
+      )}
       aria-label={t("首页总览")}
       data-stat-cards={statCardCount}
       data-palette={matrixColorTheme || "default"}
@@ -594,6 +609,18 @@ function HomeOverviewCards({
         </div>
         )}
       </div>
+
+      {/* 独立点阵地球区域（与左侧总览并排） */}
+      {renderEarthGlobe && (
+        <div className="mao-hero-globe">
+          <Suspense fallback={null}>
+            <DotMatrixGlobe
+              regions={globeRegions}
+              onUnavailable={handleGlobeUnavailable}
+            />
+          </Suspense>
+        </div>
+      )}
 
       {/* 右侧集群状态区域 */}
       <div className="mao-hero-side">
@@ -1169,6 +1196,7 @@ export function NodeGrid() {
           dense={mode === "mini" || mode === "list"}
           showDetailButton={showCostDetailButton}
           showAssetCard={showAssetCard}
+          showEarthGlobe={themeSettings.showEarthGlobe}
           metricCards={overviewMetricCards}
           renewalReminderDays={
             themeSettings.isReady ? themeSettings.renewalReminderDays : 0

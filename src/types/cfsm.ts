@@ -40,6 +40,7 @@ export const probeMetricValue = z
     if (v === false || v === undefined) return false;
     if (v === null) return null;
     if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    if (v.trim().toLowerCase() === "false") return false;
     const parsed = Number.parseFloat(v);
     return Number.isFinite(parsed) ? parsed : null;
   })
@@ -432,6 +433,8 @@ export interface NodeMetrics {
   diskIo: DiskIo | null;
   /** 各线路实时延迟/丢包（见 CARRIER_KEYS），缺测为 null。 */
   ping: CarrierPingSnapshot;
+  /** 本节点在 CF-Server-Monitor 中启用的探测线路 id 列表（按 CARRIER_TASKS 顺序，排除后端返回 false 的禁用项）。 */
+  enabledCarrierTaskIds: readonly number[];
   updatedAt: number;
 }
 
@@ -556,6 +559,8 @@ export interface ThemeSettings {
   homepageDefaultPingTaskId?: number;
   enableHomepageMultiPing?: boolean;
   homepageMultiPingTaskIds?: number[];
+  /** CF-Server-Monitor 原生主题的首页延迟条数上限（0 = 隐藏，默认 3，最大 8）。 */
+  three_net_panel_count?: number;
   /** 首页延迟的图形：点阵（bars，默认）或曲线（line）。 */
   homepagePingStyle?: HomepagePingStyle;
   /** 站长在卡片上换好、「保存到后端」写上来的逐节点换线：`{ uuid: { 行号: 线路 id } }`。 */
@@ -567,6 +572,8 @@ export interface ThemeSettings {
   pingLossColors?: Partial<PingLossColors>;
   trafficSpectrumColors?: Partial<TrafficSpectrumColors>;
   showHomeOverview?: boolean;
+  /** 首页监控总览旁的 3D 点阵地球（未写 = 显示）。 */
+  showEarthGlobe?: boolean;
   /** 顶部总览里各张指标卡的开关（未写 = 显示）。 */
   showAssetOverview?: boolean;
   showConnectionsOverview?: boolean;

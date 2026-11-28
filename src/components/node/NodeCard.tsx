@@ -43,6 +43,7 @@ import {
 import { IpStackBadges } from "./IpStackBadges";
 import { nodeDetailPath, useNodeDetailClick } from "./useNodeDetailClick";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
+import { LivePingChips } from "./LivePingChips";
 import { MultiPingStatus } from "./MultiPingStatus";
 import { formatHealthBucketTooltip } from "./pingBucketText";
 import { clsx } from "clsx";
@@ -88,6 +89,9 @@ export const NodeCard = memo(function NodeCard({
     ping,
     pingBuckets,
     homepagePingLines,
+    livePingChips,
+    showLatencySection,
+    showThreeNetDetails,
     footerTags,
     subtitle,
     expire,
@@ -166,26 +170,33 @@ export const NodeCard = memo(function NodeCard({
             </div>
           )}
 
-          {homepagePingLines.length > 0 ? (
-            <MultiPingStatus
-              uuid={uuid}
-              lines={homepagePingLines}
-              density="large"
-              className="card-metric-section"
-            />
-          ) : (
-            <NodeHealthSection
-              ping={ping}
-              pingBuckets={pingBuckets}
-              redrawKey={redrawKey}
-              hasRealHomepagePingBinding={hasRealHomepagePingBinding}
-              shouldRenderPingBars={shouldRenderPingBars}
-              pingLoading={pingLoading}
-              pingError={pingError}
-              latencyColor={latencyColor}
-              lossColor={lossColor}
-            />
-          )}
+          {showLatencySection &&
+            (!showThreeNetDetails ? (
+              <LivePingChips
+                chips={livePingChips}
+                density="large"
+                className="card-metric-section"
+              />
+            ) : homepagePingLines.length > 0 ? (
+              <MultiPingStatus
+                uuid={uuid}
+                lines={homepagePingLines}
+                density="large"
+                className="card-metric-section"
+              />
+            ) : (
+              <NodeHealthSection
+                ping={ping}
+                pingBuckets={pingBuckets}
+                redrawKey={redrawKey}
+                hasRealHomepagePingBinding={hasRealHomepagePingBinding}
+                shouldRenderPingBars={shouldRenderPingBars}
+                pingLoading={pingLoading}
+                pingError={pingError}
+                latencyColor={latencyColor}
+                lossColor={lossColor}
+              />
+            ))}
         </div>
 
         <NodeCardFooter
