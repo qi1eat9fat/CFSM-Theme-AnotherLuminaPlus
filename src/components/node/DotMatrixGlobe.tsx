@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import createGlobe, { type COBEOptions, type Globe, type Marker } from "cobe";
+import createGlobe, { type Arc, type COBEOptions, type Globe, type Marker } from "cobe";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { clsx } from "clsx";
 import { Flag } from "@/components/ui/Flag";
@@ -91,6 +91,7 @@ function getEmeraldPalette(isDark: boolean) {
       baseColor: [0.32, 0.33, 0.4] as [number, number, number],
       markerColor: [0.4, 0.7, 1.0] as [number, number, number],
       glowColor: [0.2, 0.25, 0.45] as [number, number, number],
+      arcColor: [0.45, 0.75, 1.0] as [number, number, number],
     };
   }
   return {
@@ -99,7 +100,109 @@ function getEmeraldPalette(isDark: boolean) {
     baseColor: [1, 1, 1] as [number, number, number],
     markerColor: [0.21, 0.51, 0.93] as [number, number, number],
     glowColor: [1, 1, 1] as [number, number, number],
+    arcColor: [0.21, 0.51, 0.93] as [number, number, number],
   };
+}
+
+const VISITOR_COUNTRY_STORAGE_KEY = "cfsm-luminaplus:visitor-country";
+let cachedVisitorCountry: string | null | undefined;
+let visitorCountryPromise: Promise<string | null> | null = null;
+
+async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response | null> {
+  if (typeof fetch !== "function") return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    return res.ok ? res : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function readStoredVisitorCountry(): string | null {
+  try {
+    const raw = window.sessionStorage.getItem(VISITOR_COUNTRY_STORAGE_KEY)?.trim().toUpperCase();
+    return raw && getCoordByCountryCode(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredVisitorCountry(code: string) {
+  try {
+    window.sessionStorage.setItem(VISITOR_COUNTRY_STORAGE_KEY, code);
+  } catch {
+    // 忽略存储不可用
+  }
+}
+
+/**
+ * 解析访客所在国家/地区代码以绘制地球汇聚弧线：
+ * 1. 优先读 Cloudflare 同源 `/cdn-cgi/trace` 的 `loc=`（零跨域、毫秒级）；
+ * 2. 回退到 CF-Server-Monitor CSP 白名单内置的 `api.ip.sb` / `ipwho.is`（与 emerald 同源）。
+ */
+async function resolveVisitorCountryCode(): Promise<string | null> {
+  if (cachedVisitorCountry !== undefined) return cachedVisitorCountry;
+  if (typeof window === "undefined") return null;
+
+  const stored = readStoredVisitorCountry();
+  if (stored) {
+    cachedVisitorCountry = stored;
+    return stored;
+  }
+
+  if (!visitorCountryPromise) {
+    visitorCountryPromise = (async () => {
+      // 1. 同源 Cloudflare trace（Workers 部署直接可用）
+      const traceRes = await fetchWithTimeout("/cdn-cgi/trace", 2500);
+      if (traceRes) {
+        const text = await traceRes.text().catch(() => "");
+        const match = text.match(/^loc=([A-Z]{2})$/m);
+        const code = match?.[1];
+        if (code && code !== "XX" && getCoordByCountryCode(code)) {
+          writeStoredVisitorCountry(code);
+          cachedVisitorCountry = code;
+          return code;
+        }
+      }
+
+      // 2. api.ip.sb（CFSM 默认 CSP connect-src 已放行）
+      const ipSbRes = await fetchWithTimeout("https://api.ip.sb/geoip", 3500);
+      if (ipSbRes) {
+        const data = (await ipSbRes.json().catch(() => null)) as { country_code?: string } | null;
+        const code = data?.country_code?.trim().toUpperCase();
+        if (code && getCoordByCountryCode(code)) {
+          writeStoredVisitorCountry(code);
+          cachedVisitorCountry = code;
+          return code;
+        }
+      }
+
+      // 3. ipwho.is（CFSM 默认 CSP connect-src 已放行）
+      const ipWhoRes = await fetchWithTimeout("https://ipwho.is/", 3500);
+      if (ipWhoRes) {
+        const data = (await ipWhoRes.json().catch(() => null)) as {
+          success?: boolean;
+          country_code?: string;
+        } | null;
+        const code = data?.success !== false ? data?.country_code?.trim().toUpperCase() : undefined;
+        if (code && getCoordByCountryCode(code)) {
+          writeStoredVisitorCountry(code);
+          cachedVisitorCountry = code;
+          return code;
+        }
+      }
+
+      cachedVisitorCountry = null;
+      return null;
+    })().finally(() => {
+      visitorCountryPromise = null;
+    });
+  }
+  return visitorCountryPromise;
 }
 
 function formatRegionRate(bytesPerSec: number): string {
@@ -125,6 +228,20 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
   const { resolvedAppearance } = usePreferences();
   const isDark = resolvedAppearance === "dark";
   const [unavailable, setUnavailable] = useState(() => !supportsWebgl());
+  const [visitorCountryCode, setVisitorCountryCode] = useState<string | null>(
+    () => (cachedVisitorCountry !== undefined ? cachedVisitorCountry : null),
+  );
+
+  useEffect(() => {
+    if (unavailable) return;
+    let active = true;
+    void resolveVisitorCountryCode().then((code) => {
+      if (active && code) setVisitorCountryCode(code);
+    });
+    return () => {
+      active = false;
+    };
+  }, [unavailable]);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -215,6 +332,31 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
   const markersRef = useRef<Marker[]>(markers);
   markersRef.current = markers;
 
+  // 与 emerald 同源：优先从各地区汇聚到访客位置；未获取到访客位置时回退到主地区 hub 拓扑，保证始终有连线
+  const visitorCoord = useMemo(
+    () => getCoordByCountryCode(visitorCountryCode),
+    [visitorCountryCode],
+  );
+  const arcs = useMemo<Arc[]>(() => {
+    if (clusters.length === 0) return [];
+    if (visitorCoord) {
+      return clusters
+        .filter((cluster) => cluster.code !== visitorCountryCode)
+        .map((cluster) => ({
+          from: cluster.coord,
+          to: visitorCoord,
+        }));
+    }
+    if (clusters.length < 2) return [];
+    const hub = clusters[0]!.coord;
+    return clusters.slice(1).map((cluster) => ({
+      from: cluster.coord,
+      to: hub,
+    }));
+  }, [clusters, visitorCoord, visitorCountryCode]);
+  const arcsRef = useRef<Arc[]>(arcs);
+  arcsRef.current = arcs;
+
   const markUnavailable = useCallback(() => {
     setUnavailable(true);
     onUnavailableRef.current?.();
@@ -299,6 +441,10 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
       markerColor: palette.markerColor,
       glowColor: palette.glowColor,
       markers: markersRef.current,
+      arcs: arcsRef.current,
+      arcColor: palette.arcColor,
+      arcWidth: 0.8,
+      arcHeight: 0.4,
       markerElevation: MARKER_ELEVATION,
     };
 
@@ -442,9 +588,9 @@ export const DotMatrixGlobe = memo(function DotMatrixGlobe({
   useEffect(() => {
     const currentGlobe = globeRef.current;
     if (!currentGlobe) return;
-    currentGlobe.update({ markers });
+    currentGlobe.update({ markers, arcs });
     syncClusterOverlayPositions();
-  }, [markers, syncClusterOverlayPositions]);
+  }, [arcs, markers, syncClusterOverlayPositions]);
 
   const setOverlayRef = useCallback(
     (code: string) => (el: HTMLDivElement | null) => {
