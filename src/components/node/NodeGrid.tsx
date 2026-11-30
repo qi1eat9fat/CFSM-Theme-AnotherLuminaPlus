@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Component, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -54,12 +54,27 @@ import { RegionTabs } from "./RegionTabs";
 import { RenewalReminder } from "./RenewalReminder";
 import type { NodeViewMode, ClusterOverviewMode, MatrixColorTheme, MatrixBootEffect } from "@/utils/themeSettings";
 import { getRenewalReminders, type RenewalReminderSource } from "@/utils/renewalReminder";
-import { safeLazy } from "@/utils/safeLazy";
+import { DotMatrixGlobe } from "./DotMatrixGlobe";
 import { t, useLang } from "@/i18n";
 
-const DotMatrixGlobe = safeLazy(() =>
-  import("./DotMatrixGlobe").then((module) => ({ default: module.DotMatrixGlobe })),
-);
+class GlobeErrorBoundary extends Component<
+  { onError: () => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    this.props.onError();
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 // 卡片视图网格密度；列表档由独立组件布局。
 const GRID_LAYOUT: Record<NodeViewMode, { className: string; minColumnWidth: number }> = {
@@ -389,12 +404,12 @@ function HomeOverviewCards({
       {/* 最右侧：448px 点阵大地球（1:1 复刻 emerald，下半球自然向下溢出到服务器列表下方） */}
       {renderEarthGlobe && (
         <div className="mao-hero-globe">
-          <Suspense fallback={null}>
+          <GlobeErrorBoundary onError={handleGlobeUnavailable}>
             <DotMatrixGlobe
               nodes={visibleNodes}
               onUnavailable={handleGlobeUnavailable}
             />
-          </Suspense>
+          </GlobeErrorBoundary>
         </div>
       )}
     </section>
