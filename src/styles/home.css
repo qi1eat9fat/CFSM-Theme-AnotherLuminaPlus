@@ -136,12 +136,12 @@
 .mao-dashboard-hero {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
   border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 22px;
+  border-radius: 16px;
   background: var(--surface-elev, #eaecf0);
-  padding: clamp(14px, 2vw, 24px);
-  margin-bottom: 40px;
+  padding: clamp(12px, 1.4vw, 16px);
+  margin-bottom: 14px;
   box-shadow: none;
   position: relative;
   z-index: 10;
@@ -153,12 +153,12 @@
   box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.6);
 }
 
-/* 左二右一布局：左栏上下堆叠（上：问候语 + 资产总值横排；下：完整集群状态），最右侧独占 448px 点阵地球 */
+/* 左二右一布局：左栏上下堆叠（上：问候语 + 资产总值横排；下：完整集群状态），最右侧紧凑点阵地球 */
 .mao-hero-left {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   min-width: 0;
   width: 100%;
   height: 100%;
@@ -167,15 +167,15 @@
 .mao-hero-top {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
 @media (min-width: 640px) {
   .mao-hero-top.has-asset-card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(220px, 276px);
-    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) minmax(195px, 236px);
+    gap: 12px;
     align-items: stretch;
   }
 }
@@ -184,16 +184,16 @@
   min-width: 0;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1024px) {
   .mao-dashboard-hero.has-earth-globe {
     display: grid;
-    grid-template-columns: minmax(0, 1.38fr) minmax(340px, 448px);
-    gap: 24px;
+    grid-template-columns: minmax(0, 1.45fr) minmax(276px, 352px);
+    gap: 16px;
     align-items: center;
   }
 }
 
-/* 最右侧点阵地球区域（1:1 照搬 cf-server-monitor-theme-emerald 尺寸与动效） */
+/* 最右侧点阵地球区域（贴合左栏高度，与 emerald 紧凑比例保持一致） */
 .mao-hero-globe {
   display: flex;
   align-items: center;
@@ -205,7 +205,7 @@
 .mao-earth-globe {
   position: relative;
   width: 100%;
-  max-width: 28rem; /* 448px = Tailwind max-w-md */
+  max-width: 22rem; /* 352px：与左栏紧凑高度 1:1 对齐，不撑高总览区 */
   aspect-ratio: 1 / 1;
   margin: 0 auto;
   flex-shrink: 0;
@@ -213,7 +213,7 @@
 
 @media (max-width: 639px) {
   .mao-earth-globe {
-    max-width: 21rem;
+    max-width: 19rem;
   }
 }
 
@@ -365,17 +365,17 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 10px;
+  gap: 5px;
   min-width: 0;
 }
 
 .mao-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 5px;
+  padding: 3px 8px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 650;
   color: var(--text-primary);
   background: rgba(0, 0, 0, 0.05);
@@ -391,10 +391,10 @@
 
 .mao-hero-greeting {
   margin: 0;
-  font-size: clamp(20px, 2vw, 25px);
+  font-size: clamp(18px, 1.6vw, 22px);
   font-weight: 800;
   letter-spacing: -0.025em;
-  line-height: 1.25;
+  line-height: 1.2;
   color: var(--text-primary);
 }
 
@@ -525,8 +525,8 @@
 
 .mao-hero-subtitle {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--text-tertiary);
 }
 
@@ -616,11 +616,11 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  border-radius: 14px;
+  border-radius: 12px;
   border: 1px solid rgba(0, 0, 0, 0.06);
   background: #ffffff;
-  padding: 13px 15px;
-  min-height: 96px;
+  padding: 10px 12px;
+  min-height: 78px;
   height: 100%;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02);
   transition: all 180ms ease;
@@ -775,12 +775,12 @@
 }
 
 .mao-stat-value {
-  font-size: 16.5px;
+  font-size: 15.5px;
   font-weight: 760;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
-  margin: 7px 0 3px;
+  margin: 4px 0 2px;
 }
 
 .mao-stat-slash-total {
@@ -825,11 +825,11 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  border-radius: 16px;
+  border-radius: 13px;
   border: 1px solid rgba(0, 0, 0, 0.06);
   background: #ffffff;
-  padding: clamp(14px, 1.8vw, 18px);
-  gap: 14px;
+  padding: 11px 13px;
+  gap: 9px;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02);
   transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
@@ -857,8 +857,8 @@
 .mao-progress-title {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 15px;
+  gap: 6px;
+  font-size: 14px;
   font-weight: 750;
   margin: 0;
   color: var(--text-primary);
@@ -866,10 +866,10 @@
 }
 
 .mao-progress-subtitle {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-tertiary);
   margin: 0;
-  line-height: 1.3;
+  line-height: 1.25;
 }
 
 .mao-status-pill {
@@ -982,11 +982,11 @@
 .mao-progress-section {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  border-radius: 12px;
+  gap: 5px;
+  border-radius: 10px;
   background: #f9fafb;
   border: 1px solid rgba(0, 0, 0, 0.05);
-  padding: 11px 13px;
+  padding: 8px 11px;
 }
 
 :root[data-appearance="dark"] .mao-progress-section {
@@ -1002,7 +1002,7 @@
 }
 
 .mao-progress-big-num {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 850;
   letter-spacing: -0.03em;
   color: var(--text-primary);
@@ -2117,17 +2117,17 @@
 .mao-realtime-chart-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  border-radius: 12px;
+  gap: 3px;
+  border-radius: 10px;
   background: #f9fafb;
   border: 1px solid rgba(0, 0, 0, 0.05);
-  padding: 8px 10px 4px;
+  padding: 6px 8px 4px;
   min-width: 0;
 }
 
 .mao-network-section {
   container-type: inline-size;
-  gap: 10px;
+  gap: 7px;
 }
 
 .mao-network-section .mao-realtime-chart-card {
@@ -2155,7 +2155,7 @@
 .mao-cluster-pane {
   width: 100%;
   height: 100%;
-  min-height: 236px;
+  min-height: 192px;
   display: flex;
   flex-direction: column;
 }
@@ -2210,7 +2210,7 @@
 .mao-realtime-chart-canvas-wrap {
   position: relative;
   width: 100%;
-  height: 88px;
+  height: 64px;
   overflow: visible;
   touch-action: pan-y;
   cursor: crosshair;
@@ -2323,14 +2323,14 @@
   display: flex;
   flex-direction: column;
   border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 22px;
+  border-radius: 16px;
   background: var(--surface-elev, #eaecf0);
-  padding: clamp(16px, 2vw, 24px);
-  margin-bottom: 8px;
+  padding: 12px 14px;
+  margin-bottom: 6px;
   box-shadow: none;
   position: relative;
   z-index: 1;
-  gap: 16px;
+  gap: 10px;
 }
 
 :root[data-appearance="dark"] .mao-cluster-card {
@@ -2339,49 +2339,59 @@
   box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.6);
 }
 
-/* 下层服务器集群板块标题（顶部徽章与右侧操作按钮并排） */
+/* 下层服务器集群板块标题（紧凑单行：左徽章+标题，右排序控件） */
 .mao-section-header {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin: 0 0 4px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0;
   width: 100%;
+}
+
+.mao-section-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
 }
 
 .mao-section-top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
 }
 
 .mao-section-header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .mao-section-title-wrap {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .mao-section-title {
-  font-size: 18px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 780;
   letter-spacing: -0.015em;
   color: var(--text-primary);
   margin: 0;
 }
 
 .mao-section-sub {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-tertiary);
   margin: 0;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
 .overview-card {
@@ -3698,7 +3708,7 @@
 
 /* 地区筛选栏：流式胶囊标签组，去除多余内层厚重大框 */
 .home-region-bar {
-  margin-bottom: 8px;
+  margin-bottom: 0;
   padding: 0;
   border: none;
   border-radius: 0;
@@ -3712,15 +3722,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .home-region-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 10px;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 9px;
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 999px;
   background: #ffffff;
@@ -3867,11 +3877,11 @@
 .home-sort-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
   border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 10px;
+  border-radius: 9px;
   background: #ffffff;
   color: var(--text-secondary);
   font-size: 12px;

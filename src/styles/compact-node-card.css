@@ -6,12 +6,12 @@
      布局和绘制——这是生产环境性能分析里的主要开销。`auto <length>` 保留一个占位尺寸让滚动条稳定;
      浏览器在首次渲染后记住每张卡片的真实高度,因此紧凑卡片(高度随计费/流量小块变化)滚动回来时
      不会跳动。该值只是首帧估算,并非沿用大卡片的 438px。 */
-  contain-intrinsic-size: auto 284px;
+  contain-intrinsic-size: auto 252px;
   display: flex;
   min-height: 0;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 8px;
+  padding: 11px 12px;
   color: var(--text-primary);
   transition:
     border-color 160ms ease,
@@ -23,8 +23,8 @@
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  min-height: 30px;
-  gap: 10px;
+  min-height: 26px;
+  gap: 8px;
 }
 
 .compact-node-title-wrap {
@@ -55,7 +55,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.2;
   transition: color 160ms ease;

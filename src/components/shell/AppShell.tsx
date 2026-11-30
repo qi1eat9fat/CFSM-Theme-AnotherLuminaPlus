@@ -110,7 +110,7 @@ export function AppShell() {
       <TurnstileGate />
       {/* SAO 风格顶部导航 Bar 框架 */}
       <header className="mao-top-nav-bar">
-        <div className="mx-auto flex h-14 w-full max-w-430 items-center justify-between px-3 sm:px-5 md:px-6 lg:px-8">
+        <div className="mx-auto flex h-12 w-full max-w-[1280px] items-center justify-between px-3 sm:px-4 md:px-5">
           {/* 图标 + 站点名整块是回首页的链接：任何页面都能点，首页内再点则滚回顶部 */}
           <Link
             to="/"
@@ -125,8 +125,8 @@ export function AppShell() {
           <div className="flex items-center gap-2 min-w-9" />
         </div>
       </header>
-      <main className="app-main flex-1 px-3 pb-8 pt-6 sm:px-5 md:px-6 lg:px-8">
-        <div className="mx-auto w-full max-w-430">
+      <main className="app-main flex-1 px-3 pb-6 pt-3.5 sm:px-4 md:px-5">
+        <div className="mx-auto w-full max-w-[1280px]">
           {isCheckingShell ? (
             isHomeDashboard && !isPrivateVisitor ? (
               <HomeSkeleton />

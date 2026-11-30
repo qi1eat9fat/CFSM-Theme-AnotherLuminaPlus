@@ -69,9 +69,9 @@ const DotMatrixGlobe = safeLazy(() =>
 
 // 卡片视图网格密度；列表档由独立组件布局。
 const GRID_LAYOUT: Record<NodeViewMode, { className: string; minColumnWidth: number }> = {
-  large: { className: "grid gap-4 xl:gap-5", minColumnWidth: 360 },
-  compact: { className: "grid gap-3 xl:gap-4", minColumnWidth: 340 },
-  mini: { className: "grid gap-3 xl:gap-3.5", minColumnWidth: 260 },
+  large: { className: "grid gap-3", minColumnWidth: 300 },
+  compact: { className: "grid gap-2.5", minColumnWidth: 280 },
+  mini: { className: "grid gap-2.5", minColumnWidth: 260 },
   // 占位以满足 Record 穷尽。
   list: { className: "", minColumnWidth: 0 },
 };
@@ -916,8 +916,8 @@ export function NodeGrid() {
   // 排序控件在这条栏里（没开顶部总览时）就占最后一列，分组标签只占到它前面；否则标签可占满整行。
   const sortInControlsBar = !showHomeOverview && showHomeSort;
   const controlsWrapClassName = clsx(
-    borrowControlsGrid ? "grid gap-3" : gridWrapClassName,
-    "home-controls-bar mb-4",
+    borrowControlsGrid ? "grid gap-2.5" : gridWrapClassName,
+    "home-controls-bar",
     sortInControlsBar && "has-sort",
   );
   const controlsStyle = borrowControlsGrid
@@ -1003,23 +1003,18 @@ export function NodeGrid() {
       >
         {showHomeOverview && (
           <div className="mao-section-header">
-            <div className="mao-section-top-row">
+            <div className="mao-section-heading">
               <div className="mao-badge">
                 <Server size={12} className="text-(--text-primary)" />
                 <span>{t("服务器集群")}</span>
               </div>
-              {showHomeSort && (
-                <div className="mao-section-header-actions">
-                  <HomeSortControl state={sort} />
-                </div>
-              )}
-            </div>
-            <div className="mao-section-title-wrap">
               <h2 className="mao-section-title">{t("服务器矩阵与实时监控")}</h2>
-              <p className="mao-section-sub">
-                {t("实时监控服务器负载、资源占用、网络吞吐与在线状态。")}
-              </p>
             </div>
+            {showHomeSort && (
+              <div className="mao-section-header-actions">
+                <HomeSortControl state={sort} />
+              </div>
+            )}
           </div>
         )}
         {(sortInControlsBar || showGroupTabs) && (

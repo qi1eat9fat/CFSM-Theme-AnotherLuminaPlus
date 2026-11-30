@@ -7,7 +7,7 @@ import { memo } from "react";
  */
 export const HomeSkeleton = memo(function HomeSkeleton() {
   return (
-    <div className="home-skeleton-container space-y-6 animate-pulse" aria-hidden="true">
+    <div className="home-skeleton-container space-y-3.5 animate-pulse" aria-hidden="true">
       {/* 问候语占位 */}
       <div className="flex items-center justify-between pt-1">
         <div className="h-6 w-44 rounded-lg bg-(--bg-card) opacity-75" />

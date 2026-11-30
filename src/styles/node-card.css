@@ -8,7 +8,7 @@
   position: relative;
   background: var(--node-card-bg);
   border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 14px;
+  border-radius: 12px;
   content-visibility: auto;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02);
   overflow: hidden;
@@ -82,15 +82,15 @@
 .server-card-content {
   display: flex;
   flex-direction: column;
-  padding: 18px 18px 15px;
-  gap: 14px;
+  padding: 13px 14px 12px;
+  gap: 10px;
 }
 
 .server-card-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -98,7 +98,7 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .server-card-title-block {
@@ -106,13 +106,13 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .server-card-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
 }
 
@@ -123,7 +123,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-primary);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.02em;
   transition: color 160ms ease;
@@ -263,21 +263,21 @@
 
 /* 大卡分区使用一套连续节奏，避免每个数据块都变成小卡片。 */
 .server-card-stack > .card-metric-section + .card-metric-section {
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: 9px;
+  padding-top: 9px;
   border-top: 1px solid var(--hairline);
 }
 
 .server-traffic-section {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
+  gap: 14px;
 }
 
 .traffic-stat {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -306,7 +306,7 @@
 
 .traffic-stat-value {
   flex: 0 0 auto;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.03em;
 }
@@ -468,7 +468,7 @@
 .server-health-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
+  gap: 14px;
 }
 
 /* 三网模式沿用单线路“延迟 / 丢包”双图语义：左右按指标分组、每列三行线路，
@@ -480,7 +480,7 @@
 .multi-ping-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 14px;
 }
 
 .multi-ping-metric-column {
