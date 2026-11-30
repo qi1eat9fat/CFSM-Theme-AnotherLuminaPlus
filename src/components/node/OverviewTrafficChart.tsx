@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { formatByteRate, formatByteRateLabel } from "@/utils/format";
 import { t } from "@/i18n";
 
@@ -417,23 +417,37 @@ function SingleTrafficCard({
 export function OverviewTrafficChart({
   netUp,
   netDown,
+  headerLead,
+  headerRight,
+  bare = false,
 }: {
   netUp: number;
   netDown: number;
+  headerLead?: ReactNode;
+  headerRight?: ReactNode;
+  bare?: boolean;
 }) {
   const totalRate = formatByteRate(netUp + netDown);
 
   return (
-    <div className="mao-progress-section mao-network-section">
+    <div className={bare ? "mao-network-section is-bare" : "mao-progress-section mao-network-section"}>
       <div className="mao-progress-section-header">
-        <div className="flex items-baseline gap-1.5 min-w-0">
-          <span className="mao-progress-big-num">
-            {totalRate.value}
-          </span>
-          <span className="mao-progress-unit-label">
-            {totalRate.unit} {t("实时总带宽")}
-          </span>
+        <div className="mao-network-header-left">
+          {headerLead}
+          <div className="flex items-baseline gap-1 min-w-0">
+            <span className="mao-progress-big-num">
+              {totalRate.value}
+            </span>
+            <span className="mao-progress-unit-label">
+              {totalRate.unit} {t("实时总带宽")}
+            </span>
+          </div>
         </div>
+        {headerRight && (
+          <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
+            {headerRight}
+          </div>
+        )}
       </div>
 
       <div className="mao-realtime-charts-grid">

@@ -136,65 +136,116 @@
 .mao-dashboard-hero {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 16px;
-  background: var(--surface-elev, #eaecf0);
-  padding: clamp(12px, 1.4vw, 16px);
-  margin-bottom: 14px;
+  gap: 10px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  margin-bottom: 10px;
   box-shadow: none;
   position: relative;
-  z-index: 10;
+  overflow: visible;
 }
 
 :root[data-appearance="dark"] .mao-dashboard-hero {
-  background: #121214;
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.6);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
-/* 左二右一布局：左栏上下堆叠（上：问候语 + 资产总值横排；下：完整集群状态），最右侧紧凑点阵地球 */
+/* 方案 B 紧凑仪表盘：左栏（上：资产总值 + 在线率进度条；下：实时上下行曲线 / 机架矩阵），
+   右侧 448px 点阵大地球自然向下溢出到下方筛选栏与首排服务器卡片后方（同 emerald） */
 .mao-hero-left {
+  position: relative;
+  z-index: 3;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 8px;
   min-width: 0;
   width: 100%;
-  height: 100%;
 }
 
 .mao-hero-top {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 @media (min-width: 640px) {
   .mao-hero-top.has-asset-card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(195px, 236px);
-    gap: 12px;
+    grid-template-columns: minmax(175px, 0.72fr) minmax(0, 1.28fr);
+    gap: 8px;
     align-items: stretch;
   }
 }
 
-.mao-hero-asset-card {
+.mao-hero-asset-card,
+.mao-hero-online-card {
   min-width: 0;
 }
 
-@media (min-width: 1024px) {
-  .mao-dashboard-hero.has-earth-globe {
-    display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(276px, 352px);
-    gap: 16px;
-    align-items: center;
-  }
+.mao-hero-online-card {
+  gap: 5px;
 }
 
-/* 最右侧点阵地球区域（贴合左栏高度，与 emerald 紧凑比例保持一致） */
+.mao-hero-online-card .mao-progress-big-num {
+  font-size: 18px;
+}
+
+.mao-hero-online-card .mao-progress-section-footer {
+  font-size: 10.5px;
+}
+
+.mao-hero-traffic-card {
+  padding: 9px 11px;
+  gap: 6px;
+}
+
+.mao-hero-traffic-label {
+  font-size: 12.5px;
+  font-weight: 720;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.mao-network-header-left {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.mao-network-section.is-bare {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.mao-network-section.is-bare .mao-realtime-chart-card {
+  background: rgba(248, 250, 252, 0.72);
+  border-color: rgba(0, 0, 0, 0.05);
+  box-shadow: none;
+}
+
+:root[data-appearance="dark"] .mao-network-section.is-bare .mao-realtime-chart-card {
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.mao-network-section.is-bare .mao-progress-big-num {
+  font-size: 16px;
+}
+
 .mao-hero-globe {
+  position: relative;
+  z-index: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -205,7 +256,7 @@
 .mao-earth-globe {
   position: relative;
   width: 100%;
-  max-width: 22rem; /* 352px：与左栏紧凑高度 1:1 对齐，不撑高总览区 */
+  max-width: 24rem;
   aspect-ratio: 1 / 1;
   margin: 0 auto;
   flex-shrink: 0;
@@ -213,7 +264,35 @@
 
 @media (max-width: 639px) {
   .mao-earth-globe {
-    max-width: 19rem;
+    max-width: 20rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .mao-dashboard-hero.has-earth-globe {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 12px;
+    align-items: start;
+  }
+
+  /* 桌面端地球槽高为 0 且允许向下溢出：高度完全由左栏决定（~222px），
+     448px 完整大地球向上微提、下半球自然落到筛选栏和首排磨砂卡片之下 */
+  .mao-dashboard-hero.has-earth-globe .mao-hero-globe {
+    display: block;
+    height: 0;
+    overflow: visible;
+    align-self: start;
+  }
+
+  .mao-dashboard-hero.has-earth-globe .mao-earth-globe {
+    max-width: 28rem; /* 448px = emerald max-w-md */
+    transform: translateY(-28px);
+  }
+
+  .mao-dashboard-hero.has-earth-globe .mao-earth-globe-status {
+    top: 32px;
+    left: 0;
   }
 }
 
@@ -618,28 +697,31 @@
   justify-content: space-between;
   border-radius: 12px;
   border: 1px solid rgba(0, 0, 0, 0.06);
-  background: #ffffff;
-  padding: 10px 12px;
-  min-height: 78px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 9px 11px;
+  min-height: 76px;
   height: 100%;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02);
   transition: all 180ms ease;
 }
 
 :root[data-appearance="dark"] .mao-stat-card {
-  background: #1c1c1f;
+  background: rgba(28, 28, 31, 0.78);
   border-color: rgba(255, 255, 255, 0.08);
   box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.25);
 }
 
 .mao-stat-card:hover {
+  background: rgba(255, 255, 255, 0.94);
   border-color: rgba(0, 0, 0, 0.12);
   box-shadow: 0 4px 14px -3px rgba(0, 0, 0, 0.06);
   transform: translateY(-1px);
 }
 
 :root[data-appearance="dark"] .mao-stat-card:hover {
-  background: #27272a;
+  background: rgba(39, 39, 42, 0.94);
   border-color: rgba(255, 255, 255, 0.18);
   box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.45);
 }
@@ -825,17 +907,19 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  border-radius: 13px;
+  border-radius: 12px;
   border: 1px solid rgba(0, 0, 0, 0.06);
-  background: #ffffff;
-  padding: 11px 13px;
-  gap: 9px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 10px 12px;
+  gap: 8px;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02);
   transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 
 :root[data-appearance="dark"] .mao-progress-container {
-  background: #1c1c1f;
+  background: rgba(28, 28, 31, 0.78);
   border-color: rgba(255, 255, 255, 0.08);
   box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.25);
 }
@@ -2210,7 +2294,7 @@
 .mao-realtime-chart-canvas-wrap {
   position: relative;
   width: 100%;
-  height: 64px;
+  height: 52px;
   overflow: visible;
   touch-action: pan-y;
   cursor: crosshair;
@@ -2318,25 +2402,71 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 服务器集群大卡片容器（与上方监控总览卡片风格统一） */
+/* 服务器列表外层区域：去掉外层灰底大框，浮在大地球下缘之上（z-index: 2），
+   桌面端空白区支持鼠标穿透以便继续拖拽旋转后方地球（同 emerald） */
 .mao-cluster-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 16px;
-  background: var(--surface-elev, #eaecf0);
-  padding: 12px 14px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
   margin-bottom: 6px;
   box-shadow: none;
   position: relative;
-  z-index: 1;
+  z-index: 2;
   gap: 10px;
 }
 
 :root[data-appearance="dark"] .mao-cluster-card {
-  background: #121214;
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.6);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.mao-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.mao-filter-bar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.mao-filter-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.mao-node-grid-wrap {
+  width: 100%;
+}
+
+@media (min-width: 1024px) {
+  .mao-cluster-card,
+  .mao-filter-bar,
+  .mao-filter-bar-left {
+    pointer-events: none;
+  }
+
+  .mao-cluster-card .home-group-tabs,
+  .mao-cluster-card .home-region-bar,
+  .mao-cluster-card .home-region-chip,
+  .mao-cluster-card .mao-filter-bar-right,
+  .mao-cluster-card .mao-node-grid-wrap {
+    pointer-events: auto;
+  }
 }
 
 /* 下层服务器集群板块标题（紧凑单行：左徽章+标题，右排序控件） */
@@ -3546,14 +3676,16 @@
   gap: 3px;
   overflow-x: auto;
   border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 12px;
-  background: #ffffff;
-  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 2.5px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
 }
 
 :root[data-appearance="dark"] .home-group-tabs {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(28, 28, 31, 0.72);
   border-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -3733,7 +3865,9 @@
   padding: 0 9px;
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 999px;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: var(--text-secondary);
   font-size: 11.5px;
   font-weight: 600;
@@ -3745,7 +3879,7 @@
 }
 
 :root[data-appearance="dark"] .home-region-chip {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(28, 28, 31, 0.72);
   border-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -3882,7 +4016,9 @@
   padding: 0 10px;
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 9px;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;

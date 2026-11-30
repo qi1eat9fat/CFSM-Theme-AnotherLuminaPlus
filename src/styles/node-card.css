@@ -5,8 +5,11 @@
 .compact-node-card,
 .mini-node-card {
   --node-card-bg: #ffffff;
+  --node-card-surface: rgba(255, 255, 255, 0.78);
   position: relative;
-  background: var(--node-card-bg);
+  background: var(--node-card-surface);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 12px;
   content-visibility: auto;
@@ -23,6 +26,7 @@
 :root[data-appearance="dark"] .compact-node-card,
 :root[data-appearance="dark"] .mini-node-card {
   --node-card-bg: #1c1c1f;
+  --node-card-surface: rgba(28, 28, 31, 0.78);
   border-color: rgba(255, 255, 255, 0.08);
   box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.25);
 }
@@ -42,6 +46,7 @@
 .mini-node-card:hover {
   border-color: rgba(0, 0, 0, 0.14);
   --node-card-bg: #ffffff;
+  --node-card-surface: rgba(255, 255, 255, 0.95);
   box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.08);
   transform: translateY(-2px);
 }
@@ -50,6 +55,7 @@
 :root[data-appearance="dark"] .compact-node-card:hover,
 :root[data-appearance="dark"] .mini-node-card:hover {
   --node-card-bg: #27272a;
+  --node-card-surface: rgba(39, 39, 42, 0.94);
   border-color: rgba(255, 255, 255, 0.2);
   box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.6);
 }
@@ -58,6 +64,7 @@
 .compact-node-card.is-offline,
 .mini-node-card.is-offline {
   --node-card-bg: #f9fafb;
+  --node-card-surface: rgba(249, 250, 251, 0.78);
   border-color: rgba(0, 0, 0, 0.05);
   box-shadow: none;
   filter: grayscale(1);
@@ -69,6 +76,7 @@
 :root[data-appearance="dark"] .compact-node-card.is-offline,
 :root[data-appearance="dark"] .mini-node-card.is-offline {
   --node-card-bg: #141416;
+  --node-card-surface: rgba(20, 20, 22, 0.78);
   border-color: rgba(255, 255, 255, 0.04);
 }
 
